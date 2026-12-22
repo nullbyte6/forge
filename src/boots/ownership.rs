@@ -16,6 +16,19 @@ pub fn run() {
     
     let result = append_suffix(&mut name);
     println!("Modified: {result}");
+
+    let reference = get_reference(&name);
+    println!("{reference}");
+
+    let first = String::from("Hello");
+    let result;
+
+    {
+        let second = String::from("World!");
+        result = longest(&first, &second);
+    }
+
+    println!("{result}");
 }
 
 fn print_name(name: &str) {
@@ -30,4 +43,24 @@ fn change_name(name: &mut String) {
 fn append_suffix(word: &mut String) -> String {
     word.push_str(" by NB6");
     word.clone()
+}
+
+fn get_reference<'a>(value: &'a String) -> &'a String {
+    value
+}
+
+fn _get_reference2<'a>(first: &'a String, _second: &'a String) -> &'a String {
+    first
+}
+
+fn longest<'a>(first: &'a String, _second: &String) -> &'a String {
+    first
+}
+
+fn _longest<'a>(first: &'a String, second: &'a String) -> &'a String {
+    if first.len() > second.len() {
+        first
+    } else {
+        second
+    }
 }
