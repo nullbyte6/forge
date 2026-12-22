@@ -32,6 +32,7 @@ pub fn run() {
                     1 => crate::boots::intro::run(),
                     2 => crate::boots::control_flow::run(),
                     3 => crate::boots::functions::run(),
+                    4 => crate::boots::ownership::run(),
                     _ => {
                         println!("Invalid option.");
                         choice = 0;
