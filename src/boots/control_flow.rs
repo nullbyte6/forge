@@ -3,8 +3,8 @@ use std::{io::{Write, stdin, stdout}};
 pub fn run() {
     println!("\nForge - Introduction");
     menu_loop();
-    loops();
-    
+    nested_loops();
+    label_loops();
 }
 
 fn menu_loop() {
@@ -39,7 +39,7 @@ fn menu_loop() {
     println!("Selected: {result}");
 }
 
-fn loops() {
+fn nested_loops() {
     for x in 0..5 {
         for y in 0..5 {
             if x == y {
@@ -51,6 +51,17 @@ fn loops() {
             }
 
             println!("({x}, {y}) ")
+        }
+    }
+}
+
+fn label_loops() {
+    'rows: for x in 0..5 {
+        for y in 0..5 {
+            if y == 3 {
+                break 'rows;
+            }
+            println!("Row {}, Column {}", x, y)
         }
     }
 }
