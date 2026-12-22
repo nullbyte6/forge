@@ -6,7 +6,7 @@ pub fn run() {
     let menu: [&str; 3] = [
         "Introduction", 
         "Control Flow", 
-        "Exit"
+        "Functions"
     ];
 
     let mut choice: usize = 0;
