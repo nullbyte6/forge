@@ -3,9 +3,13 @@ use std::io::{stdin, stdout, Write};
 pub fn run() {
     println!("Forge, Learning Rust from Scratch");
 
-    let menu: [&str; 3] = ["Introduction", "Options", "Exit"];
-    let mut choice: usize = 0;
+    let menu: [&str; 3] = [
+        "Introduction", 
+        "Control Flow", 
+        "Exit"
+    ];
 
+    let mut choice: usize = 0;
     while choice != menu.len() {
         for (index, option) in menu.iter().enumerate() {
             println!("{}. {}", index + 1, option);
@@ -26,7 +30,7 @@ pub fn run() {
 
                 match choice {
                     1 => crate::boots::intro::run(),
-                    2 => println!("Options selected."),
+                    2 => crate::boots::control_flow::run(),
                     3 => println!("Goodbye!"),
                     _ => {
                         println!("Invalid option.");
