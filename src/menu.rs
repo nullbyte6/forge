@@ -3,10 +3,11 @@ use std::io::{stdin, stdout, Write};
 pub fn run() {
     println!("Forge, Learning Rust from Scratch");
 
-    let menu: [&str; 3] = [
+    let menu: [&str; 4] = [
         "Introduction", 
         "Control Flow", 
-        "Functions"
+        "Functions",
+        "Ownership and Borrowing"
     ];
 
     let mut choice: usize = 0;
