@@ -31,7 +31,7 @@ pub fn run() {
                 match choice {
                     1 => crate::boots::intro::run(),
                     2 => crate::boots::control_flow::run(),
-                    3 => println!("Goodbye!"),
+                    3 => crate::boots::functions::run(),
                     _ => {
                         println!("Invalid option.");
                         choice = 0;
