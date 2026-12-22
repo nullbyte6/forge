@@ -1,7 +1,12 @@
+
 use std::io::{stdin, stdout, Write};
 
 pub fn run() {
     println!("\nForge - Introduction");
+    menu_loop();
+}
+
+fn menu_loop() {
     let menu: [&str; 3] = ["Play", "Options", "Exit"];
     let mut choice: usize = 0;
 
