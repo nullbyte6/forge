@@ -1,0 +1,40 @@
+use std::io::{stdin, stdout, Write};
+
+pub fn run() {
+    println!("Forge, Learning Rust from Scratch");
+
+    let menu: [&str; 3] = ["Introduction", "Options", "Exit"];
+    let mut choice: usize = 0;
+
+    while choice != menu.len() {
+        for (index, option) in menu.iter().enumerate() {
+            println!("{}. {}", index + 1, option);
+        }
+
+        let mut input = String::new();
+
+        print!("Select your option: ");
+        let _ = stdout().flush();
+
+        stdin()
+            .read_line(&mut input)
+            .expect("Failed to read input");
+
+        match input.trim().parse::<usize>() {
+            Ok(value) => {
+                choice = value;
+
+                match choice {
+                    1 => crate::boots::intro::run(),
+                    2 => println!("Options selected."),
+                    3 => println!("Goodbye!"),
+                    _ => {
+                        println!("Invalid option.");
+                        choice = 0;
+                    }
+                }
+            }
+            Err(_) => println!("Please enter a valid number."),
+        }
+    }
+}
