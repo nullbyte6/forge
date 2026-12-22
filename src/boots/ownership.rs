@@ -24,11 +24,26 @@ pub fn run() {
     let result;
 
     {
-        let second = String::from("World!");
+        let second = String::from(" World!");
         result = longest(&first, &second);
     }
 
     println!("{result}");
+
+    let text: String = String::from("Learning Rust");
+    let excerpt: Excerpt<'_> = Excerpt { text: &text };
+
+    println!("{}", excerpt.text);
+
+    let first: String = String::from("Ownership");
+    let second: String = String::from("Borrowing");
+
+    let excerpt: ExcerptAdv<'_> = ExcerptAdv {
+        first: &first,
+        second: &second,
+    };
+
+    println!("{} and {}", excerpt.first, excerpt.second);
 }
 
 fn print_name(name: &str) {
@@ -63,4 +78,13 @@ fn _longest<'a>(first: &'a String, second: &'a String) -> &'a String {
     } else {
         second
     }
+}
+
+struct Excerpt<'a> {
+    text: &'a str,
+}
+
+struct ExcerptAdv<'a> {
+    first: &'a str,
+    second: &'a str,
 }
