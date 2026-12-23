@@ -44,6 +44,7 @@ pub fn run() {
     };
 
     println!("{} and {}", excerpt.first, excerpt.second);
+    books_and_more_books();
 }
 
 fn print_name(name: &str) {
@@ -80,6 +81,49 @@ fn _longest<'a>(first: &'a String, second: &'a String) -> &'a String {
     }
 }
 
+fn books_and_more_books() {
+    println!("\n--- Books and More Books ---");
+    let title = String::from("The Rust Programming Language");
+    let book = BookExcerpt::new(&title);
+    book.show();
+
+    let book_title = book.get_title();
+    println!("Book title: {book_title}");
+
+    println!("Title length: {}", book.get_title().len());
+    let second_title = String::from("Programming Rust");
+    let second_book = BookExcerpt::new(&second_title);
+
+    second_book.show();
+
+    // Comparing two book titles
+    let comparison = Comparison {
+        first: book.get_title(),
+        second: second_book.get_title(),
+    };
+
+    println!(
+        "Longest title: {}",
+        comparison.longest()
+    );
+
+    println!(
+        "Longest title length: {}",
+        comparison.longest().len()
+    );
+
+    let excerpt = ExcerptAdv {
+        first: book.get_title(),
+        second: second_book.get_title(),
+    };
+
+    println!(
+        "Books: {} and {}",
+        excerpt.first,
+        excerpt.second
+    );
+}
+
 struct Excerpt<'a> {
     text: &'a str,
 }
@@ -87,4 +131,42 @@ struct Excerpt<'a> {
 struct ExcerptAdv<'a> {
     first: &'a str,
     second: &'a str,
+}
+
+struct BookExcerpt<'a> {
+    title: &'a str,
+    author: &'a str
+}
+
+impl<'a> BookExcerpt<'a> {
+    fn new(title: &'a str) -> Self {
+        BookExcerpt { 
+            title, 
+            author: "value"
+        }
+    }
+
+    fn show(&self) {
+        println!("title={}", self.title);
+        println!("author={}", self.author)
+    }
+
+    fn get_title(&self) -> &'a str {
+        self.title
+    }
+}
+
+struct Comparison<'a> {
+    first: &'a str,
+    second: &'a str,
+}
+
+impl<'a> Comparison<'a> {
+    fn longest(&self) -> &'a str {
+        if self.first.len() > self.second.len() {
+            self.first
+        } else {
+            self.second
+        }
+    }
 }
