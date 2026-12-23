@@ -20,11 +20,18 @@ pub fn run() {
         println!("{}'s score is not a veteran!", player.name)
     }
 
+    let player = Player::new(String::from("Diego"))
+        .set_score(100)
+        .add_score(250)
+        .show()
+        .set_name(String::from("Morgan"))
+        .show();
+
     player.delete();
 
 }
 
-fn create_player(name: &String) -> Player {
+fn create_player(name: &str) -> Player {
     Player {
         name: String::from(name),
         score: 100,
@@ -73,13 +80,28 @@ struct Player {
 impl Player {
     fn new(name: String) -> Player {
         Player { 
-            name: name, 
+            name, 
             score: 0
         }
     }
 
+    fn set_name(mut self, name: String) -> Self {
+        self.name = name;
+        self
+    }
+
     fn increase_score(&mut self, amount: u32) {
         self.score += amount;
+    }
+
+    fn set_score(mut self, score: u32) -> Self {
+        self.score = score;
+        self
+    }
+
+    fn add_score(mut self, score: u32) -> Self {
+        self.score += score;
+        self
     }
 
     fn is_veteran(&self) -> bool {
@@ -88,6 +110,18 @@ impl Player {
 
     fn reset_score(&mut self) {
         self.score = 0
+    }
+
+    fn show(self) -> Self {
+        println!("Name={}", self.name);
+        println!("Score={}", self.score);
+        self
+    }
+
+    fn show_borrowed(&self) -> &Self {
+        println!("Name={}", self.name);
+        println!("Score={}", self.score);
+        self
     }
 
     fn show_info(&self) {
