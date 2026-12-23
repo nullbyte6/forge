@@ -8,7 +8,8 @@ pub fn run() {
         "Control Flow", 
         "Functions",
         "Ownership and Borrowing",
-        "Structs and Impl Methods"
+        "Structs and Impl Methods",
+        "Enums"
     ];
 
     let mut choice: usize = 0;
@@ -17,7 +18,7 @@ pub fn run() {
             println!("{}. {}", index + 1, option);
         }
 
-        let mut input = String::new();
+        let mut input: String = String::new();
 
         print!("Select your option: ");
         let _ = stdout().flush();
@@ -36,6 +37,7 @@ pub fn run() {
                     3 => crate::boots::functions::run(),
                     4 => crate::boots::ownership::run(),
                     5 => crate::boots::structs::run(),
+                    6 => crate::boots::enums::run(),
                     _ => {
                         println!("Invalid option.");
                         choice = 0;
