@@ -20,9 +20,7 @@ pub fn run() {
         println!("{}'s score is not a veteran!", player.name)
     }
 
-    
     player.delete();
-
 
 }
 
@@ -95,6 +93,11 @@ impl Player {
     fn show_info(&self) {
         println!("Name={}", self.name);
         println!("Score={}", self.score);
+    }
+
+    fn _reset(mut self) -> Self {
+        self.score = 0;
+        self
     }
 
     fn delete(self) {
