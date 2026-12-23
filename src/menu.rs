@@ -9,7 +9,10 @@ pub fn run() {
         "Functions",
         "Ownership and Borrowing",
         "Structs and Impl Methods",
-        "Enums"
+        "Enums",
+        "Collections and Iterators",
+        "Error Handling",
+        "Generic Traits"
     ];
 
     let mut choice: usize = 0;
@@ -38,6 +41,9 @@ pub fn run() {
                     4 => crate::boots::ownership::run(),
                     5 => crate::boots::structs::run(),
                     6 => crate::boots::enums::run(),
+                    7 => crate::boots::collections::run(),
+                    8 => crate::boots::error_handling::run(),
+                    9 => crate::boots::generics::run(),
                     _ => {
                         println!("Invalid option.");
                         choice = 0;
