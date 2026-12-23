@@ -118,7 +118,7 @@ impl Player {
         self
     }
 
-    fn show_borrowed(&self) -> &Self {
+    fn _show_borrowed(&self) -> &Self {
         println!("Name={}", self.name);
         println!("Score={}", self.score);
         self
