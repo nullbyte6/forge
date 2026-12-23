@@ -3,11 +3,12 @@ use std::io::{stdin, stdout, Write};
 pub fn run() {
     println!("Forge, Learning Rust from Scratch");
 
-    let menu: [&str; 4] = [
+    let menu: [&str; _] = [
         "Introduction", 
         "Control Flow", 
         "Functions",
-        "Ownership and Borrowing"
+        "Ownership and Borrowing",
+        "Structs and Impl Methods"
     ];
 
     let mut choice: usize = 0;
@@ -34,6 +35,7 @@ pub fn run() {
                     2 => crate::boots::control_flow::run(),
                     3 => crate::boots::functions::run(),
                     4 => crate::boots::ownership::run(),
+                    5 => crate::boots::structs::run(),
                     _ => {
                         println!("Invalid option.");
                         choice = 0;
