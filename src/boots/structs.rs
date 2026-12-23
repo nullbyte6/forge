@@ -20,7 +20,7 @@ pub fn run() {
         println!("{}'s score is not a veteran!", player.name)
     }
 
-    let player = Player::new(String::from("Diego"))
+    let player: Player = Player::new(String::from("Diego"))
         .set_score(100)
         .add_score(250)
         .show()

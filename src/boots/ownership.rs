@@ -14,17 +14,17 @@ pub fn run() {
 
     println!("Original: {name}");
     
-    let result = append_suffix(&mut name);
+    let result: String = append_suffix(&mut name);
     println!("Modified: {result}");
 
-    let reference = get_reference(&name);
+    let reference: &String = get_reference(&name);
     println!("{reference}");
 
-    let first = String::from("Hello");
-    let result;
+    let first: String = String::from("Hello");
+    let result: &String;
 
     {
-        let second = String::from(" World!");
+        let second: String = String::from(" World!");
         result = longest(&first, &second);
     }
 
@@ -83,21 +83,20 @@ fn _longest<'a>(first: &'a String, second: &'a String) -> &'a String {
 
 fn books_and_more_books() {
     println!("\n--- Books and More Books ---");
-    let title = String::from("The Rust Programming Language");
-    let book = BookExcerpt::new(&title);
+    let title: String = String::from("The Rust Programming Language");
+    let book: BookExcerpt<'_> = BookExcerpt::new(&title);
     book.show();
 
-    let book_title = book.get_title();
+    let book_title: &str = book.get_title();
     println!("Book title: {book_title}");
 
     println!("Title length: {}", book.get_title().len());
-    let second_title = String::from("Programming Rust");
-    let second_book = BookExcerpt::new(&second_title);
+    let second_title: String = String::from("Programming Rust");
+    let second_book: BookExcerpt<'_> = BookExcerpt::new(&second_title);
 
     second_book.show();
 
-    // Comparing two book titles
-    let comparison = Comparison {
+    let comparison: Comparison<'_> = Comparison {
         first: book.get_title(),
         second: second_book.get_title(),
     };
@@ -112,7 +111,7 @@ fn books_and_more_books() {
         comparison.longest().len()
     );
 
-    let excerpt = ExcerptAdv {
+    let excerpt: ExcerptAdv<'_> = ExcerptAdv {
         first: book.get_title(),
         second: second_book.get_title(),
     };

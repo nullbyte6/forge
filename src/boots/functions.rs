@@ -1,6 +1,6 @@
 pub fn run() {
     calculate1();
-    let number = sum_param(15, 25);
+    let number: i32 = sum_param(15, 25);
     println!("Result is {number}");
 
     let (a,b) = tuple_return();
@@ -66,6 +66,6 @@ fn perform_calculation() -> Result<i32, String> {
 
 fn do_calculation() -> Result<i32, String> {
     let result = calculate_adv(10, 5, '+')?;
-    let actual_result = calculate_adv(result, 2, '*');
+    let actual_result: Result<i32, String> = calculate_adv(result, 2, '*');
     Ok(actual_result?)
 }
