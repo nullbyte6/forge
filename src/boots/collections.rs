@@ -1,6 +1,10 @@
+use std::collections::HashMap;
+
 pub fn run() {
     print_collection(&mut create_collection());
     manage_iterator();
+    filter_iterator();
+    shopping_list(&mut create_hashmap());
 }
 
 fn create_collection<T>() -> Vec<T> {
@@ -41,4 +45,32 @@ fn manage_iterator() {
         .collect();
 
     println!("Doubled: {:?}", doubled);
+}
+
+fn filter_iterator() {
+    let numbers: Vec<i32> = vec![2, 5, 8, 11, 14, 17, 20];
+    print!("{:?} ", numbers);
+    println!();
+
+    let filtered: Vec<i32> = numbers
+        .iter()
+        .filter(|x: &&i32| **x % 2 == 0)
+        .map(|x: &i32| x * 2)
+        .collect();
+
+    println!("Filtered even and doubled={:?}", filtered)
+}
+
+fn create_hashmap() -> HashMap<String, u32> {
+    HashMap::new()
+}
+
+fn shopping_list(map: &mut HashMap<String, u32>) {
+    map.insert(String::from("Apple"), 3);
+    map.insert(String::from("Orange"), 4);
+    map.insert(String::from("Carrot"), 2);
+
+    for (item, amount) in map.drain() {
+        println!("{} of {}", item, amount);
+    }
 }

@@ -52,5 +52,6 @@ pub fn run() {
             }
             Err(_) => println!("Please enter a valid number."),
         }
+        println!()
     }
 }
