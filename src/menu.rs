@@ -1,6 +1,6 @@
 use std::io::{stdin, stdout, Write};
 
-pub fn run() {
+pub fn _run() {
     println!("Forge, Learning Rust from Scratch");
 
     let menu: [&str; _] = [

@@ -1,6 +1,10 @@
-mod menu;
+mod tui;
 mod boots;
+mod menu;
+
+use tui::app::App;
 
 fn main() {
-    menu::run();
+    let mut app: App = App::new();
+    app.run();
 }
