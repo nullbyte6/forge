@@ -29,10 +29,26 @@ pub enum MenuItem {
     Generics = 9,
 }
 
+impl MenuItem {
+    pub fn label(&self) -> &'static str {
+        match self {
+            MenuItem::Introduction => "Introduction",
+            MenuItem::ControlFlow => "Control Flow and Loops",
+            MenuItem::Functions => "Functions",
+            MenuItem::Ownership => "Ownership and Borrowing",
+            MenuItem::Structs => "Structs and Implimentations",
+            MenuItem::Enums => "Enums and Uses Of",
+            MenuItem::Collections => "Collections and Iterators",
+            MenuItem::ErrorHandling => "Error Handling",
+            MenuItem::Generics => "Generic Traits",
+        }
+    }
+}
+
 pub struct App {
     section: MenuItem,
     is_running: bool,
-    sections: HashMap<MenuItem, SectionRunner>,
+    _sections: HashMap<MenuItem, SectionRunner>,
     terminal: Terminal,
 }
 
@@ -55,7 +71,7 @@ impl App {
         Ok(Self {
             section: MenuItem::Introduction,
             is_running: true,
-            sections,
+            _sections: sections,
             terminal,
         })
     }
@@ -87,12 +103,6 @@ impl App {
         }
 
         Ok(())
-    }
-
-    fn execute_section(&mut self) {
-        if let Some(runner) = self.sections.get(&self.section) {
-            runner();
-        }
     }
 
     pub fn next(&mut self) {
