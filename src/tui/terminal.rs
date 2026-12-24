@@ -51,13 +51,3 @@ impl Terminal {
         Ok(())
     }
 }
-
-impl Drop for Terminal {
-    fn drop(&mut self) {
-        let _ = disable_raw_mode();
-        let _ = execute!(
-            self.terminal.backend_mut(),
-            LeaveAlternateScreen
-        );
-    }
-}
