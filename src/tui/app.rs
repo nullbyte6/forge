@@ -2,6 +2,9 @@ use int_to_c_enum::TryFromInt;
 use std::collections::HashMap;
 use std::time::Duration;
 
+use time::OffsetDateTime;
+use time::macros::format_description;
+
 use super::terminal::Terminal;
 
 use crossterm::event::{
@@ -59,13 +62,16 @@ impl App {
 
     pub fn run(&mut self) -> std::io::Result<()> {
         while self.is_running {
-            self.terminal.draw(|frame| {
-                let area = frame.area();
-
-                frame.render_widget(
-                    ratatui::widgets::Block::bordered().title("Forge"),
-                    area,
-                );
+            self.terminal.draw(|
+                frame: &mut ratatui::prelude::Frame<'_>| {
+                let area: ratatui::prelude::Rect = frame.area();
+                
+                let now: OffsetDateTime = OffsetDateTime::now_local().unwrap();
+                let format = format_description!(
+                    "[year repr:last_two].[month]");
+                let version = now.format(&format).unwrap();
+                
+                frame.render_widget(ratatui::widgets::Block::bordered().title(format!(" Forge {} ", version)), area);
             })?;
 
             if event::poll(Duration::from_millis(250))? {
