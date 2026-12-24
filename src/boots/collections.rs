@@ -71,6 +71,6 @@ fn shopping_list(map: &mut HashMap<String, u32>) {
     map.insert(String::from("Carrot"), 2);
 
     for (item, amount) in map.drain() {
-        println!("{} of {}", item, amount);
+        println!("{} of {}", amount, item);
     }
 }
