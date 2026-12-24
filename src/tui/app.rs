@@ -128,7 +128,7 @@ impl App {
                         .highlight_spacing(HighlightSpacing::Always)
                         .highlight_symbol("> ")
                         .block(Block::bordered()
-                        .title(format!(" Forge {} ", version))), area, list_state,);
+                        .title(format!(" Forge {} - A learning experience", version))), area, list_state,);
 
             })?;
 
