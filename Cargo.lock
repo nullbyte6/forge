@@ -391,6 +391,7 @@ name = "forge"
 version = "0.1.0"
 dependencies = [
  "crossterm",
+ "int-to-c-enum",
  "ratatui",
 ]
 
@@ -500,6 +501,26 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.10",
+]
+
+[[package]]
+name = "int-to-c-enum"
+version = "0.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "cce406ff1cb9512895b2bb1e5c9d03c43dc7a7f99c097469f838c296b9bb618b"
+dependencies = [
+ "int-to-c-enum-derive",
+]
+
+[[package]]
+name = "int-to-c-enum-derive"
+version = "0.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4c726e2af7c24258b5ca74b6a19d0e75972d079d0139105bc70801001994fccd"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
 ]
 
 [[package]]

@@ -5,4 +5,5 @@ edition = "2024"
 
 [dependencies]
 crossterm = "0.29.0"
+int-to-c-enum = "0.2.0"
 ratatui = "0.30.2"
