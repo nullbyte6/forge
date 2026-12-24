@@ -70,7 +70,33 @@ fn shopping_list(map: &mut HashMap<String, u32>) {
     map.insert(String::from("Orange"), 4);
     map.insert(String::from("Carrot"), 2);
 
-    for (item, amount) in map.drain() {
+    for (item, amount) in map.iter() {
         println!("{} of {}", amount, item);
+    }
+
+    let apple: &str = "Apple";
+    let item: Option<&u32> = map.get(&String::from(apple));
+
+    if map.contains_key(apple) {
+        println!("There's {:?}(s)", &item);
+    }
+
+    let oranges: String= String::from("Orange");
+    
+    match map.get(&oranges) {
+        Some(count) => { 
+            map.insert(oranges, count + 2); 
+        },
+        None => { 
+            map.insert(oranges, 1); 
+        }
+    }
+
+    let carrot: String = String::from("Carrot");
+    map.remove(&carrot);
+    
+    for (i, j) in map.iter() {
+        print!("Now={} of {}", j, i);
+        println!()
     }
 }
