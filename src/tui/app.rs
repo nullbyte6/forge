@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use ratatui::{layout::Rect, style::{Color, Style}, widgets::{Block, List, ListItem, ListState, HighlightSpacing}};
+use ratatui::{layout::{Constraint, Direction, Layout, Rect}, style::{Color, Style}, widgets::{Block, List, ListItem, ListState, HighlightSpacing}};
 use time::OffsetDateTime;
 use time::macros::format_description;
 
@@ -118,7 +118,15 @@ impl App {
                     "[year repr:last_two].[month]"
                 );
                 let version: String = now.format(&format).unwrap();
-
+                
+                let layout = Layout::default()
+                    .direction(Direction::Horizontal)
+                    .constraints([
+                        Constraint::Ratio(1, 3),
+                        Constraint::Ratio(2, 3),
+                    ])
+                    .split(area);
+                
                 frame.render_stateful_widget(List::new(items)
                         .highlight_style(
                             Style::default()
@@ -128,7 +136,10 @@ impl App {
                         .highlight_spacing(HighlightSpacing::Always)
                         .highlight_symbol("> ")
                         .block(Block::bordered()
-                        .title(format!(" Forge {} - A learning experience", version))), area, list_state,);
+                        .title(format!(" Forge {} - A learning experience ", version))), layout[0], list_state,);
+                
+                frame.render_widget(Block::bordered()
+                .title(" Preview "), layout[1]);
 
             })?;
 
