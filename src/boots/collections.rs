@@ -1,8 +1,8 @@
 pub fn run() {
-    print_collection(&mut create_inv());
+    print_collection(&mut create_collection());
 }
 
-fn create_inv() -> Vec<String> {
+fn create_collection<T>() -> Vec<T> {
     Vec::new()
 }
 
@@ -20,4 +20,8 @@ fn print_collection(collection: &mut Vec<String>) {
     for item in collection.iter() {
         println!("{item}")
     }
+}
+
+fn manage_iterator<T>(collection: &mut Vec<T>) {
+    
 }
