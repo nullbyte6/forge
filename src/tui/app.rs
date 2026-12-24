@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use ratatui::widgets::ListState;
+use ratatui::{layout::Rect, widgets::{Block, List, ListItem, ListState}};
 use time::OffsetDateTime;
 use time::macros::format_description;
 
@@ -54,30 +54,30 @@ macro_rules! define_menu {
 }
 
 define_menu! {
-    Introduction => ("Introduction", 
+    Introduction => (" Introduction", 
     crate::boots::intro::run),
 
-    ControlFlow => ("Control Flow and Loops", 
+    ControlFlow => (" Control Flow and Loops", 
     crate::boots::control_flow::run),
 
-    Functions => ("Functions", 
+    Functions => (" Functions", 
     crate::boots::functions::run),
 
-    Ownership => ("Ownership and Borrowing", 
+    Ownership => (" Ownership and Borrowing", 
     crate::boots::ownership::run),
 
-    Structs => ("Structs and Implementations", 
+    Structs => (" Structs and Implementations", 
     crate::boots::structs::run),
 
-    Enums => ("Enums", 
+    Enums => (" Enums", 
     crate::boots::enums::run),
 
-    Collections => ("Collections and Iterators", crate::boots::collections::run),
+    Collections => (" Collections and Iterators", crate::boots::collections::run),
 
-    ErrorHandling => ("Error Handling", 
+    ErrorHandling => (" Error Handling", 
     crate::boots::error_handling::run),
 
-    Generics => ("Generic Traits", 
+    Generics => (" Generic Traits", 
     crate::boots::generics::run),
 }
 
@@ -103,20 +103,24 @@ impl App {
 
     pub fn run(&mut self) -> std::io::Result<()> {
         while self.is_running {
-            self.terminal.draw(|frame| {
-                let area: ratatui::prelude::Rect = frame.area();
 
+            let items: Vec<ListItem> = MenuItem::entries()
+                .iter()
+                .map(|entry: &MenuEntry| ListItem::new(entry.label))
+                .collect();
+
+            let list_state = &mut self.list_state;
+            self.terminal.draw(|frame| {
+                let area: Rect = frame.area();
                 let now: OffsetDateTime = OffsetDateTime::now_local().unwrap();
                 let format = format_description!(
                     "[year repr:last_two].[month]"
                 );
                 let version: String = now.format(&format).unwrap();
 
-                frame.render_widget(
-                    ratatui::widgets::Block::bordered()
-                        .title(format!(" Forge {} ", version)),
-                    area,
-                );
+                frame.render_stateful_widget(List::new(items)
+                        .block(Block::bordered().title(format!(" Forge {} ", version))), area, list_state,);
+
             })?;
 
             if event::poll(Duration::from_millis(250))? {
