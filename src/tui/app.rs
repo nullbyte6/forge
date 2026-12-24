@@ -1,5 +1,6 @@
 use std::time::Duration;
 
+use ratatui::widgets::ListState;
 use time::OffsetDateTime;
 use time::macros::format_description;
 
@@ -81,7 +82,7 @@ define_menu! {
 }
 
 pub struct App {
-    section: MenuItem,
+    list_state: ListState,
     is_running: bool,
     terminal: Terminal,
 }
@@ -90,8 +91,11 @@ impl App {
     pub fn new() -> std::io::Result<Self> {
         let terminal = Terminal::init()?;
 
+        let mut list_state = ListState::default();
+        list_state.select(Some(0));
+
         Ok(Self {
-            section: MenuItem::Introduction,
+            list_state,
             is_running: true,
             terminal,
         })
@@ -131,33 +135,25 @@ impl App {
     }
 
     pub fn next(&mut self) {
-        let entries: &[MenuEntry] = MenuItem::entries();
+        let len = MenuItem::entries().len();
 
-        let current: usize = entries
-            .iter()
-            .position(|entry: &MenuEntry| entry.item == self.section)
-            .unwrap();
+        let next = match self.list_state.selected() {
+            Some(index) if index + 1 < len => index + 1,
+            _ => 0,
+        };
 
-        let next = (current + 1) % entries.len();
-
-        self.section = entries[next].item;
+        self.list_state.select(Some(next));
     }
 
     pub fn previous(&mut self) {
-        let entries: &[MenuEntry] = MenuItem::entries();
+        let len = MenuItem::entries().len();
 
-        let current: usize = entries
-            .iter()
-            .position(|entry: &MenuEntry| entry.item == self.section)
-            .unwrap();
-
-        let previous: usize = if current == 0 {
-            entries.len() - 1
-        } else {
-            current - 1
+        let previous = match self.list_state.selected() {
+            Some(0) | None => len - 1,
+            Some(index) => index - 1,
         };
 
-        self.section = entries[previous].item;
+        self.list_state.select(Some(previous));
     }
 
     pub fn stop(&mut self) {
