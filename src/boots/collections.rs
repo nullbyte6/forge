@@ -25,26 +25,20 @@ fn print_collection(collection: &mut Vec<String>) {
 
 fn manage_iterator() {
     let numbers: Vec<i32> = vec![2, 5, 8, 11, 14, 17, 20];
+    print!("{:?} ", numbers);
+    println!();
 
-    print!("[");
-    for (index, n) in 
-    numbers.iter().enumerate() {
-        if index + 1 < numbers.len() {
-            print!("{n}, ")
-        } else {
-            print!("{n}")
-        }
-    }
-    print!("]");
+    let even_numbers: Vec<&i32> = numbers
+        .iter()
+        .filter(|x: &&i32| **x % 2 == 0)
+        .collect();
 
-    for n in numbers.iter().filter(|x|x.is_positive()) {
-        for (index, _) in 
-        numbers.iter().enumerate() {
-            if index + 1 < numbers.len() {
-                print!("{n}, ")
-            } else {
-                print!("{n}")
-            }
-        }
-    }
+    println!("Even numbers: {:?}", even_numbers);
+
+    let doubled: Vec<i32> = numbers
+        .iter()
+        .map(|x: &i32| x * 2)
+        .collect();
+
+    println!("Doubled: {:?}", doubled);
 }
