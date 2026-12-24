@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use ratatui::{layout::Rect, style::{Color, Style}, widgets::{Block, List, ListItem, ListState}};
+use ratatui::{layout::Rect, style::{Color, Style}, widgets::{Block, List, ListItem, ListState, HighlightSpacing}};
 use time::OffsetDateTime;
 use time::macros::format_description;
 
@@ -120,7 +120,12 @@ impl App {
                 let version: String = now.format(&format).unwrap();
 
                 frame.render_stateful_widget(List::new(items)
-                        .highlight_style(Style::default().fg(Color::LightGreen))
+                        .highlight_style(
+                            Style::default()
+                                .fg(Color::Black)
+                                .bg(Color::LightGreen)
+                                .bold())
+                        .highlight_spacing(HighlightSpacing::Always)
                         .highlight_symbol("> ")
                         .block(Block::bordered()
                         .title(format!(" Forge {} ", version))), area, list_state,);
