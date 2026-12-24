@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use ratatui::{layout::Rect, widgets::{Block, List, ListItem, ListState}};
+use ratatui::{layout::Rect, style::{Color, Style}, widgets::{Block, List, ListItem, ListState}};
 use time::OffsetDateTime;
 use time::macros::format_description;
 
@@ -10,6 +10,7 @@ use crossterm::event::{
     self,
     Event,
     KeyCode,
+    KeyEventKind
 };
 
 type SectionRunner = fn();
@@ -32,7 +33,7 @@ macro_rules! define_menu {
         }
 
         impl MenuItem {
-            pub fn label(&self) -> &'static str {
+            pub fn _label(&self) -> &'static str {
                 match self {
                     $(Self::$variant => $label),+
                 }
@@ -54,30 +55,30 @@ macro_rules! define_menu {
 }
 
 define_menu! {
-    Introduction => (" Introduction", 
+    Introduction => ("Introduction", 
     crate::boots::intro::run),
 
-    ControlFlow => (" Control Flow and Loops", 
+    ControlFlow => ("Control Flow and Loops", 
     crate::boots::control_flow::run),
 
-    Functions => (" Functions", 
+    Functions => ("Functions", 
     crate::boots::functions::run),
 
-    Ownership => (" Ownership and Borrowing", 
+    Ownership => ("Ownership and Borrowing", 
     crate::boots::ownership::run),
 
-    Structs => (" Structs and Implementations", 
+    Structs => ("Structs and Implementations", 
     crate::boots::structs::run),
 
-    Enums => (" Enums", 
+    Enums => ("Enums", 
     crate::boots::enums::run),
 
-    Collections => (" Collections and Iterators", crate::boots::collections::run),
+    Collections => ("Collections and Iterators", crate::boots::collections::run),
 
-    ErrorHandling => (" Error Handling", 
+    ErrorHandling => ("Error Handling", 
     crate::boots::error_handling::run),
 
-    Generics => (" Generic Traits", 
+    Generics => ("Generic Traits", 
     crate::boots::generics::run),
 }
 
@@ -119,15 +120,25 @@ impl App {
                 let version: String = now.format(&format).unwrap();
 
                 frame.render_stateful_widget(List::new(items)
-                        .block(Block::bordered().title(format!(" Forge {} ", version))), area, list_state,);
+                        .highlight_style(Style::default().fg(Color::LightGreen))
+                        .highlight_symbol("> ")
+                        .block(Block::bordered()
+                        .title(format!(" Forge {} ", version))), area, list_state,);
 
             })?;
 
             if event::poll(Duration::from_millis(250))? {
                 if let Event::Key(key) = event::read()? {
+                    if key.kind != KeyEventKind::Press {
+                        continue;
+                    }
+
                     match key.code {
-                        KeyCode::Right => self.next(),
-                        KeyCode::Left => self.previous(),
+                        KeyCode::Down => self.next(),
+                        KeyCode::Up => self.previous(),
+                        KeyCode::Enter => {
+                            todo!()
+                        }
                         KeyCode::Esc => self.stop(),
                         _ => {}
                     }
@@ -142,7 +153,7 @@ impl App {
         let len = MenuItem::entries().len();
 
         let next = match self.list_state.selected() {
-            Some(index) if index + 1 < len => index + 1,
+            Some(index) if index + 1 < len => index + 1, 
             _ => 0,
         };
 
