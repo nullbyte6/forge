@@ -1,5 +1,3 @@
-use int_to_c_enum::TryFromInt;
-use std::collections::HashMap;
 use std::time::Duration;
 
 use time::OffsetDateTime;
@@ -15,79 +13,106 @@ use crossterm::event::{
 
 type SectionRunner = fn();
 
-#[repr(u32)]
-#[derive(TryFromInt, Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum MenuItem {
-    Introduction = 1,
-    ControlFlow = 2,
-    Functions = 3,
-    Ownership = 4,
-    Structs = 5,
-    Enums = 6,
-    Collections = 7,
-    ErrorHandling = 8,
-    Generics = 9,
+pub struct MenuEntry {
+    pub item: MenuItem,
+    pub label: &'static str,
+    pub runner: SectionRunner,
 }
 
-impl MenuItem {
-    pub fn label(&self) -> &'static str {
-        match self {
-            MenuItem::Introduction => "Introduction",
-            MenuItem::ControlFlow => "Control Flow and Loops",
-            MenuItem::Functions => "Functions",
-            MenuItem::Ownership => "Ownership and Borrowing",
-            MenuItem::Structs => "Structs and Implimentations",
-            MenuItem::Enums => "Enums and Uses Of",
-            MenuItem::Collections => "Collections and Iterators",
-            MenuItem::ErrorHandling => "Error Handling",
-            MenuItem::Generics => "Generic Traits",
+macro_rules! define_menu {
+    (
+        $(
+            $variant:ident => ($label:literal, $runner:path)
+        ),+ $(,)?
+    ) => {
+        #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+        pub enum MenuItem {
+            $($variant),+
         }
-    }
+
+        impl MenuItem {
+            pub fn label(&self) -> &'static str {
+                match self {
+                    $(Self::$variant => $label),+
+                }
+            }
+
+            pub fn entries() -> &'static [MenuEntry] {
+                &[
+                    $(
+                        MenuEntry {
+                            item: Self::$variant,
+                            label: $label,
+                            runner: $runner,
+                        }
+                    ),+
+                ]
+            }
+        }
+    };
+}
+
+define_menu! {
+    Introduction => ("Introduction", 
+    crate::boots::intro::run),
+
+    ControlFlow => ("Control Flow and Loops", 
+    crate::boots::control_flow::run),
+
+    Functions => ("Functions", 
+    crate::boots::functions::run),
+
+    Ownership => ("Ownership and Borrowing", 
+    crate::boots::ownership::run),
+
+    Structs => ("Structs and Implementations", 
+    crate::boots::structs::run),
+
+    Enums => ("Enums", 
+    crate::boots::enums::run),
+
+    Collections => ("Collections and Iterators", crate::boots::collections::run),
+
+    ErrorHandling => ("Error Handling", 
+    crate::boots::error_handling::run),
+
+    Generics => ("Generic Traits", 
+    crate::boots::generics::run),
 }
 
 pub struct App {
     section: MenuItem,
     is_running: bool,
-    _sections: HashMap<MenuItem, SectionRunner>,
     terminal: Terminal,
 }
 
 impl App {
     pub fn new() -> std::io::Result<Self> {
-        let sections: HashMap<MenuItem, SectionRunner> = HashMap::from([
-            (MenuItem::Introduction, crate::boots::intro::run as SectionRunner),
-            (MenuItem::ControlFlow, crate::boots::control_flow::run as SectionRunner),
-            (MenuItem::Functions, crate::boots::functions::run as SectionRunner),
-            (MenuItem::Ownership, crate::boots::ownership::run as SectionRunner),
-            (MenuItem::Structs, crate::boots::structs::run as SectionRunner),
-            (MenuItem::Enums, crate::boots::enums::run as SectionRunner),
-            (MenuItem::Collections, crate::boots::collections::run as SectionRunner),
-            (MenuItem::ErrorHandling, crate::boots::error_handling::run as SectionRunner),
-            (MenuItem::Generics, crate::boots::generics::run as SectionRunner),
-        ]);
-
         let terminal = Terminal::init()?;
 
         Ok(Self {
             section: MenuItem::Introduction,
             is_running: true,
-            _sections: sections,
             terminal,
         })
     }
 
     pub fn run(&mut self) -> std::io::Result<()> {
         while self.is_running {
-            self.terminal.draw(|
-                frame: &mut ratatui::prelude::Frame<'_>| {
+            self.terminal.draw(|frame| {
                 let area: ratatui::prelude::Rect = frame.area();
-                
+
                 let now: OffsetDateTime = OffsetDateTime::now_local().unwrap();
                 let format = format_description!(
-                    "[year repr:last_two].[month]");
-                let version = now.format(&format).unwrap();
-                
-                frame.render_widget(ratatui::widgets::Block::bordered().title(format!(" Forge {} ", version)), area);
+                    "[year repr:last_two].[month]"
+                );
+                let version: String = now.format(&format).unwrap();
+
+                frame.render_widget(
+                    ratatui::widgets::Block::bordered()
+                        .title(format!(" Forge {} ", version)),
+                    area,
+                );
             })?;
 
             if event::poll(Duration::from_millis(250))? {
@@ -106,15 +131,33 @@ impl App {
     }
 
     pub fn next(&mut self) {
-        let current = self.section as u32;
-        let next = (current % 9) + 1;
-        self.section = MenuItem::try_from(next).unwrap();
+        let entries: &[MenuEntry] = MenuItem::entries();
+
+        let current: usize = entries
+            .iter()
+            .position(|entry: &MenuEntry| entry.item == self.section)
+            .unwrap();
+
+        let next = (current + 1) % entries.len();
+
+        self.section = entries[next].item;
     }
 
     pub fn previous(&mut self) {
-        let current = self.section as u32;
-        let previous = if current == 1 { 9 } else { current - 1 };
-        self.section = MenuItem::try_from(previous).unwrap();
+        let entries: &[MenuEntry] = MenuItem::entries();
+
+        let current: usize = entries
+            .iter()
+            .position(|entry: &MenuEntry| entry.item == self.section)
+            .unwrap();
+
+        let previous: usize = if current == 0 {
+            entries.len() - 1
+        } else {
+            current - 1
+        };
+
+        self.section = entries[previous].item;
     }
 
     pub fn stop(&mut self) {
