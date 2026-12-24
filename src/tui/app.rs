@@ -123,7 +123,8 @@ impl App {
                     .direction(Direction::Horizontal)
                     .constraints([
                         Constraint::Ratio(1, 3),
-                        Constraint::Ratio(2, 3),
+                        Constraint::Ratio(1, 3),
+                        Constraint::Ratio(1, 3)
                     ])
                     .split(area);
                 
@@ -136,10 +137,13 @@ impl App {
                         .highlight_spacing(HighlightSpacing::Always)
                         .highlight_symbol("> ")
                         .block(Block::bordered()
-                        .title(format!(" Forge {} - A learning experience ", version))), layout[0], list_state,);
+                        .title(format!(" FORGE {} - A Rust learning experience ", version))), layout[0], list_state,);
                 
                 frame.render_widget(Block::bordered()
-                .title(" Preview "), layout[1]);
+                .title(" SOURCE "), layout[1]);
+
+                frame.render_widget(Block::bordered()
+                .title(" OUTPUT "), layout[2]);
 
             })?;
 
