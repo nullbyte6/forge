@@ -4,7 +4,7 @@ mod menu;
 
 use tui::app::App;
 
-fn main() {
-    let mut app: App = App::new();
-    app.run();
+fn main() -> std::io::Result<()> {
+    let mut app = App::new()?;
+    app.run()
 }
