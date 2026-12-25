@@ -69,6 +69,8 @@ pub fn plan(path: &Path) -> Result<Plan, String> {
     match extension {
         "py" => Ok(script("python", path, dir)),
         "js" | "mjs" | "cjs" => Ok(script("node", path, dir)),
+        "java" => Ok(script("java", path, dir)),
+        "cpp" | "cc" | "cxx" => Ok(cpp(path, dir)),
         "rs" if is_lesson(path) => Ok(lesson(path, dir)),
         _ => match manifest_dir {
             Some(root) if extension == "rs" || path.ends_with("Cargo.toml") => Ok(cargo(root)),
@@ -107,6 +109,39 @@ fn script(program: &str, path: &Path, dir: PathBuf) -> Plan {
     }
 }
 
+fn build_dir() -> (PathBuf, PathBuf) {
+    let temp = std::env::temp_dir().join(format!("forge-run-{}", std::process::id()));
+    let binary = temp.join(format!("program{}", std::env::consts::EXE_SUFFIX));
+
+    (temp, binary)
+}
+
+fn cpp(path: &Path, dir: PathBuf) -> Plan {
+    let (temp, binary) = build_dir();
+    let file = path.file_name().unwrap_or_default();
+
+    Plan {
+        command: format!(
+            "g++ -std=c++20 {}, then the built program",
+            file.to_string_lossy()
+        ),
+        dir,
+        steps: vec![
+            Step {
+                program: "g++".into(),
+                args: vec!["-std=c++20".into(), path.into(), "-o".into(), binary.clone().into()],
+                input: None,
+            },
+            Step {
+                program: binary.into(),
+                args: Vec::new(),
+                input: None,
+            },
+        ],
+        temp: Some(temp),
+    }
+}
+
 fn cargo(root: &Path) -> Plan {
     Plan {
         command: "cargo run".to_owned(),
@@ -126,8 +161,7 @@ fn is_lesson(path: &Path) -> bool {
 }
 
 fn lesson(path: &Path, dir: PathBuf) -> Plan {
-    let temp = std::env::temp_dir().join(format!("forge-run-{}", std::process::id()));
-    let binary = temp.join(format!("lesson{}", std::env::consts::EXE_SUFFIX));
+    let (temp, binary) = build_dir();
     let folder = module(path.parent().and_then(Path::file_name));
     let file = module(path.file_stem());
     let wrapper = format!(

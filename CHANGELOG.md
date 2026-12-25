@@ -32,7 +32,8 @@
 - `753456e` Add new file creation prompt with N keybind
 - `b5f0685` Add file delete and rename with D and Shift+R keybinds
 - `997ad98` Add auto refresh for external file changes
-- Add error handling and generic traits lessons, and interactive program input in the output panel
+- `03f45e8` Add error handling and generic traits lessons, and interactive program input in the output panel
+- Add C++ and Java runners
 
 ## 26.12 - 2026-12-24
 
