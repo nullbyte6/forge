@@ -110,7 +110,7 @@ impl App {
         if self.output.is_confirming() {
             match code {
                 KeyCode::Enter => return self.output.confirm(),
-                KeyCode::Esc => return self.output.discard(),
+                KeyCode::Char('q' | 'Q') => return self.output.discard(),
                 _ => self.output.discard(),
             }
         }
@@ -118,8 +118,8 @@ impl App {
         match (self.focus, code) {
             (_, KeyCode::Left) => self.move_focus(2),
             (_, KeyCode::Right) => self.move_focus(1),
-            (_, KeyCode::Esc) if self.source.is_reading() => self.source.set_reading(false),
-            (_, KeyCode::Esc) => self.stop(),
+            (_, KeyCode::Char('q' | 'Q')) if self.source.is_reading() => self.source.set_reading(false),
+            (_, KeyCode::Char('q' | 'Q')) => self.stop(),
             (_, KeyCode::Char('r')) => {
                 if let Some(path) = self.explorer.selected_file() {
                     self.output.prepare(path);

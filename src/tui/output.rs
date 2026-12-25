@@ -35,7 +35,7 @@ impl Output {
         let message = match runner::plan(path) {
             Ok(plan) => {
                 let message = format!(
-                    "Command: {}\nIn: {}\n\nEnter to run, Esc to cancel.",
+                    "Command: {}\nIn: {}\n\nEnter to run, q to cancel.",
                     plan.command,
                     plan.dir.display()
                 );

@@ -174,7 +174,7 @@ impl Source {
             .and_then(|name| name.to_str())
             .unwrap_or("No file loaded");
 
-        let hint = if self.reading { "[reading, Esc to leave] " } else { "" };
+        let hint = if self.reading { "[reading, q to leave] " } else { "" };
 
         Paragraph::new(visible)
             .block(
