@@ -12,6 +12,8 @@ use syntect::{
     parsing::SyntaxSet,
 };
 
+use two_face::theme;
+
 pub struct Source {
     code: String,
     path: Option<String>,
@@ -63,15 +65,14 @@ impl Source {
 
     fn highlight(&self) -> Result<Vec<Line<'_>>, Box<dyn std::error::Error>> {
         let syntax_set = SyntaxSet::load_defaults_nonewlines();
-        let syntax = syntax_set
-            .find_syntax_by_extension("rs")
-            .expect("Rust syntax is available");
+        let syntax = self.path()
+            .and_then(|path| std::path::Path::new(path).extension())
+            .and_then(|extension| extension.to_str())
+            .and_then(|extension| syntax_set.find_syntax_by_extension(extension))
+            .unwrap_or_else(|| syntax_set.find_syntax_plain_text());
 
-        let theme_set = ThemeSet::load_defaults();
-        let theme = theme_set
-            .themes
-            .get("base16-ocean.dark")
-            .expect("default theme is available");
+        let theme_set = theme::extra();
+        let theme = theme_set.get(theme::EmbeddedThemeName::Github);
 
         let mut highlighter = HighlightLines::new(syntax, theme);
         let mut highlighted_lines = Vec::new();
@@ -107,10 +108,15 @@ impl Source {
     pub fn render(&self, area: ratatui::layout::Rect, buf: &mut ratatui::buffer::Buffer) {
         let lines = match self.highlight() {
             Ok(lines) => lines,
-            Err(_) => return,
+            Err(error) => {
+                eprintln!("Syntax highlighting error: {error}");
+                return;
+            }
         };
 
         let title = self.path()
+            .and_then(|path| std::path::Path::new(path).file_name())
+            .and_then(|name| name.to_str())
             .unwrap_or("No file loaded");
 
         Paragraph::new(lines)
@@ -124,38 +130,7 @@ impl Source {
     }
 
     fn transform(color: syntect::highlighting::Color) -> Color {
-        let (r, g, b) = (color.r, color.g, color.b);
-
-        let colors = [
-            (Color::Black, (0, 0, 0)),
-            (Color::Rgb(128, 0, 0), (128, 0, 0)),
-            (Color::Rgb(0, 128, 0), (0, 128, 0)),
-            (Color::Rgb(128, 128, 0), (128, 128, 0)),
-            (Color::Rgb(0, 0, 128), (0, 0, 128)),
-            (Color::Rgb(128, 0, 128), (128, 0, 128)),
-            (Color::Rgb(0, 128, 128), (0, 128, 128)),
-            (Color::Gray, (192, 192, 192)),
-            (Color::DarkGray, (128, 128, 128)),
-            (Color::Red, (255, 0, 0)),
-            (Color::Green, (0, 255, 0)),
-            (Color::Yellow, (255, 255, 0)),
-            (Color::Blue, (0, 0, 255)),
-            (Color::Magenta, (255, 0, 255)),
-            (Color::Cyan, (0, 255, 255)),
-            (Color::White, (255, 255, 255)),
-        ];
-
-        colors
-            .iter()
-            .min_by_key(|(_, (cr, cg, cb))| {
-                let dr = r as i32 - cr;
-                let dg = g as i32 - cg;
-                let db = b as i32 - cb;
-
-                dr * dr + dg * dg + db * db
-            })
-            .map(|(color, _)| *color)
-            .unwrap_or(Color::White)
+        Color::Rgb(color.r, color.g, color.b)
     }
 
     fn transform_font_style(font_style: FontStyle) -> Modifier {
