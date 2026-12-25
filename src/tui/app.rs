@@ -95,6 +95,9 @@ pub struct App {
 
 impl App {
     pub fn new() -> std::io::Result<Self> {
+        println!("Working directory: {:?}", std::env::current_dir());
+        println!("Source exists: {}", std::path::Path::new("src/boots/intro.rs").exists());
+        
         let terminal = Terminal::init()?;
 
         let mut list_state = ListState::default();
@@ -169,9 +172,7 @@ impl App {
                     match key.code {
                         KeyCode::Down => self.next(),
                         KeyCode::Up => self.previous(),
-                        KeyCode::Enter => {
-                            todo!()
-                        }
+                        KeyCode::Enter => {}
                         KeyCode::Esc => self.stop(),
                         _ => {}
                     }
@@ -207,13 +208,16 @@ impl App {
     }
 
     fn update_source(&mut self) -> std::io::Result<()> {
-        let index: usize = self.list_state.selected().unwrap_or(0);
+        let index = self.list_state.selected().unwrap_or(0);
 
-        let entry: &MenuEntry = MenuItem::entries()
+        let entry = MenuItem::entries()
             .get(index)
-            .ok_or_else(|| Error::new(ErrorKind::NotFound, "Menu entry not found"))?;
+            .ok_or_else(|| Error::other("Menu entry not found"))?;
 
-        self.source.load(entry.source).map_err(|error: Box<dyn std::error::Error>| {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join(entry.source);
+
+        self.source.load(path.to_str().unwrap()).map_err(|error| {
             Error::other(error.to_string())
         })?;
 

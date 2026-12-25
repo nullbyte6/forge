@@ -32,8 +32,11 @@ impl Source {
     }
 
     pub fn load(&mut self, path: &str) -> Result<(), Box<dyn std::error::Error>> {
-        self.code = read_to_string(path)?;
-        self.path = Some(path.to_string());
+        let updated_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join(path);
+
+        self.code = read_to_string(&updated_path)?;
+        self.path = Some(updated_path.display().to_string());
 
         self.scroll_x = 0;
         self.scroll_y = 0;
