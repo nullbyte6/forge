@@ -31,6 +31,7 @@
 - `b572f47` Update E keybind to open code files in VS Code with Notepad fallback
 - `753456e` Add new file creation prompt with N keybind
 - `b5f0685` Add file delete and rename with D and Shift+R keybinds
+- Add auto refresh for external file changes
 
 ## 26.12 - 2026-12-24
 

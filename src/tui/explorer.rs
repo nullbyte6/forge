@@ -70,16 +70,19 @@ impl Explorer {
         }
     }
 
-    pub fn reload(&mut self) {
+    pub fn sync(&mut self) {
         let index = self.state.selected().unwrap_or(0);
+        let path = self.selected().map(|entry| entry.path.clone());
 
         self.refresh();
-        self.state.select(
-            self.entries
-                .len()
-                .checked_sub(1)
-                .map(|last| index.min(last)),
-        );
+
+        let found = self
+            .entries
+            .iter()
+            .position(|entry| Some(&entry.path) == path.as_ref());
+        let last = self.entries.len().checked_sub(1);
+
+        self.state.select(found.or(last.map(|last| index.min(last))));
     }
 
     pub fn selected_file(&self) -> Option<&Path> {

@@ -3,6 +3,7 @@ use std::{
     io::ErrorKind,
     path::Path,
     sync::LazyLock,
+    time::SystemTime,
 };
 
 use ratatui::{
@@ -35,6 +36,7 @@ static THEME: LazyLock<Theme> = LazyLock::new(|| {
 pub struct Source {
     code: String,
     path: Option<String>,
+    stamp: Option<(SystemTime, u64)>,
     highlighter: HighlightLines<'static>,
     lines: Vec<Line<'static>>,
     offset: usize,
@@ -50,6 +52,7 @@ impl Source {
         Self {
             code: String::new(),
             path: None,
+            stamp: None,
             highlighter: HighlightLines::new(SYNTAXES.find_syntax_plain_text(), &THEME),
             lines: Vec::new(),
             offset: 0,
@@ -62,6 +65,7 @@ impl Source {
     }
 
     pub fn load(&mut self, path: &Path) {
+        self.stamp = Self::stamp(path);
         self.code = Self::read(path);
         self.path = Some(path.display().to_string());
 
@@ -85,6 +89,30 @@ impl Source {
 
     pub fn clear(&mut self) {
         *self = Self::new();
+    }
+
+    pub fn sync(&mut self) {
+        let Some(path) = self.path.clone() else {
+            return;
+        };
+        let path = Path::new(&path);
+
+        if Self::stamp(path) == self.stamp {
+            return;
+        }
+
+        let (line, x, y) = (self.current_line, self.scroll_x, self.scroll_y);
+
+        self.load(path);
+        self.current_line = line.min(self.total.saturating_sub(1));
+        self.scroll_x = x;
+        self.scroll_y = y.min(self.current_line);
+    }
+
+    fn stamp(path: &Path) -> Option<(SystemTime, u64)> {
+        let data = metadata(path).ok()?;
+
+        Some((data.modified().ok()?, data.len()))
     }
 
     fn read(path: &Path) -> String {

@@ -1,4 +1,4 @@
-use std::{path::{Path, PathBuf}, time::Duration};
+use std::{path::{Path, PathBuf}, time::{Duration, Instant}};
 
 use ratatui::{layout::{Constraint, Direction, Layout, Rect}, style::{Color, Style}};
 use time::OffsetDateTime;
@@ -28,6 +28,8 @@ enum Panel {
     Source,
     Output,
 }
+
+const SYNC_EVERY: Duration = Duration::from_secs(1);
 
 pub struct App {
     explorer: Explorer,
@@ -62,7 +64,14 @@ impl App {
     }
 
     pub fn run(&mut self) -> std::io::Result<()> {
+        let mut synced = Instant::now();
+
         while self.is_running {
+            if synced.elapsed() >= SYNC_EVERY {
+                self.sync();
+                synced = Instant::now();
+            }
+
             self.output.poll();
 
             if let Some(search) = &mut self.search {
@@ -266,7 +275,7 @@ impl App {
                     self.source.clear();
                 }
 
-                self.explorer.reload();
+                self.explorer.sync();
                 self.focus = Panel::Explorer;
                 self.preview();
             }
@@ -322,6 +331,23 @@ impl App {
 
         self.source.set_reading(false);
         self.focus = PANELS[(self.focus as usize + steps) % PANELS.len()];
+    }
+
+    fn sync(&mut self) {
+        let selected = self.explorer.selected_file().map(Path::to_path_buf);
+        let gone = self.source.path().is_some_and(|path| !Path::new(path).exists());
+
+        self.explorer.sync();
+
+        if gone {
+            self.source.clear();
+        }
+
+        if gone || self.explorer.selected_file() != selected.as_deref() {
+            self.preview();
+        }
+
+        self.source.sync();
     }
 
     fn preview(&mut self) {
