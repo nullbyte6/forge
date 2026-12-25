@@ -234,8 +234,12 @@ fn work(
 
     let mut message = String::new();
 
-    for step in &plan.steps {
-        match execute(step, &plan.dir, sender, typed, cancel) {
+    for (index, step) in plan.steps.iter().enumerate() {
+        // Only the last step is the user's program; a compiler must not consume
+        // what was typed, so it stays queued until the program starts.
+        let interactive = index + 1 == plan.steps.len();
+
+        match execute(step, &plan.dir, sender, typed, cancel, interactive) {
             Ok(Some(status)) => {
                 message = format!("\n[{status}]");
 
@@ -269,6 +273,7 @@ fn execute(
     sender: &SyncSender<Event>,
     typed: &Receiver<Option<Vec<u8>>>,
     cancel: &AtomicBool,
+    interactive: bool,
 ) -> io::Result<Option<ExitStatus>> {
     if cancel.load(Ordering::Relaxed) {
         return Ok(None);
@@ -317,7 +322,7 @@ fn execute(
             break None;
         }
 
-        if step.input.is_none() {
+        if interactive {
             feed(&mut stdin, typed);
         }
 
