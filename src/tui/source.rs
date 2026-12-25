@@ -21,7 +21,7 @@ use syntect::{
 
 use two_face::{syntax, theme};
 
-const MAX_BYTES: u64 = 1024 * 1024;
+const MAX_BYTES: u64 = 2048 * 2048;
 const MAX_LINE: usize = 2000;
 const SCROLL_STEP: u16 = 8;
 
