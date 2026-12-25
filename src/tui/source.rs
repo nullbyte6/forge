@@ -14,6 +14,7 @@ use syntect::{
 
 pub struct Source {
     code: String,
+    path: Option<String>,
     scroll_x: u16,
     scroll_y: u16,
     current_line: u16,
@@ -23,6 +24,7 @@ impl Source {
     pub fn new(code: String) -> Self {
         Self {
             code,
+            path: None,
             scroll_x: 0,
             scroll_y: 0,
             current_line: 0,
@@ -31,11 +33,17 @@ impl Source {
 
     pub fn load(&mut self, path: &str) -> Result<(), Box<dyn std::error::Error>> {
         self.code = read_to_string(path)?;
+        self.path = Some(path.to_string());
+
         self.scroll_x = 0;
         self.scroll_y = 0;
         self.current_line = 0;
 
         Ok(())
+    }
+
+    pub fn path(&self) -> Option<&str> {
+        self.path.as_deref()
     }
 
     pub fn scroll_up(&mut self) {
@@ -107,10 +115,13 @@ impl Source {
             Err(_) => return,
         };
 
+        let title = self.path()
+            .unwrap_or("No file loaded");
+
         Paragraph::new(lines)
             .block(
                 Block::bordered()
-                    .title(" SOURCE ")
+                    .title(format!(" SOURCE - {title} "))
                     .padding(Padding::new(1, 1, 1, 1)),
             )
             .scroll((self.scroll_y, self.scroll_x))

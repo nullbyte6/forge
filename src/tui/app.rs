@@ -1,8 +1,10 @@
-use std::time::Duration;
+use std::{io::{Error, ErrorKind}, time::Duration};
 
 use ratatui::{layout::{Constraint, Direction, Layout, Rect}, style::{Color, Style}, widgets::{Block, List, ListItem, ListState, HighlightSpacing}};
 use time::OffsetDateTime;
 use time::macros::format_description;
+
+use crate::tui::source::Source;
 
 use super::terminal::Terminal;
 
@@ -86,6 +88,7 @@ pub struct App {
     list_state: ListState,
     is_running: bool,
     terminal: Terminal,
+    source: Source
 }
 
 impl App {
@@ -95,10 +98,16 @@ impl App {
         let mut list_state = ListState::default();
         list_state.select(Some(0));
 
+        let mut source = Source::new(String::new());
+        source.load("src/main.rs").map_err(|error| {
+            Error::new(ErrorKind::Other, error.to_string())
+        })?;
+
         Ok(Self {
             list_state,
             is_running: true,
             terminal,
+            source
         })
     }
 
@@ -139,8 +148,7 @@ impl App {
                         .block(Block::bordered()
                         .title(format!(" FORGE {} - A Rust learning experience ", version))), layout[0], list_state,);
                 
-                frame.render_widget(Block::bordered()
-                .title(" SOURCE "), layout[1]);
+                self.source.render(layout[1], frame.buffer_mut());
 
                 frame.render_widget(Block::bordered()
                 .title(" OUTPUT "), layout[2]);
