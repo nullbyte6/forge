@@ -1,6 +1,10 @@
-use std::fs::read_to_string;
+//! SOURCE panel: syntax highlighted view of the selected file, with a
+//! reading mode that moves a full width bar line by line.
+
+use std::{fs::read_to_string, sync::LazyLock};
 
 use ratatui::{
+    layout::Rect,
     style::{Color, Modifier, Style},
     text::{Line, Span},
     widgets::{Block, Padding, Paragraph, Widget},
@@ -8,11 +12,14 @@ use ratatui::{
 
 use syntect::{
     easy::HighlightLines,
-    highlighting::{FontStyle, ThemeSet},
+    highlighting::FontStyle,
     parsing::SyntaxSet,
 };
 
 use two_face::theme;
+
+/// Loaded once: the panel is redrawn on every key press.
+static SYNTAXES: LazyLock<SyntaxSet> = LazyLock::new(SyntaxSet::load_defaults_nonewlines);
 
 pub struct Source {
     code: String,
@@ -20,6 +27,8 @@ pub struct Source {
     scroll_x: u16,
     scroll_y: u16,
     current_line: u16,
+    /// True while the user is inside the panel reading line by line.
+    reading: bool,
 }
 
 impl Source {
@@ -30,6 +39,7 @@ impl Source {
             scroll_x: 0,
             scroll_y: 0,
             current_line: 0,
+            reading: false,
         }
     }
 
@@ -51,25 +61,29 @@ impl Source {
         self.path.as_deref()
     }
 
-    pub fn scroll_up(&mut self) {
-        self.scroll_y = self.scroll_y.saturating_sub(1);
+    pub fn is_reading(&self) -> bool {
+        self.reading
     }
 
-    pub fn scroll_down(&mut self) {
-        self.scroll_y = self.scroll_y.saturating_add(1);
+    pub fn set_reading(&mut self, reading: bool) {
+        self.reading = reading;
     }
 
-    pub fn set_current_line(&mut self, line: u16) {
-        self.current_line = line;
+    pub fn line_up(&mut self) {
+        self.current_line = self.current_line.saturating_sub(1);
+    }
+
+    pub fn line_down(&mut self) {
+        let last = self.code.lines().count().saturating_sub(1) as u16;
+        self.current_line = self.current_line.saturating_add(1).min(last);
     }
 
     fn highlight(&self) -> Result<Vec<Line<'_>>, Box<dyn std::error::Error>> {
-        let syntax_set = SyntaxSet::load_defaults_nonewlines();
         let syntax = self.path()
             .and_then(|path| std::path::Path::new(path).extension())
             .and_then(|extension| extension.to_str())
-            .and_then(|extension| syntax_set.find_syntax_by_extension(extension))
-            .unwrap_or_else(|| syntax_set.find_syntax_plain_text());
+            .and_then(|extension| SYNTAXES.find_syntax_by_extension(extension))
+            .unwrap_or_else(|| SYNTAXES.find_syntax_plain_text());
 
         let theme_set = theme::extra();
         let theme = theme_set.get(theme::EmbeddedThemeName::Dracula);
@@ -78,7 +92,7 @@ impl Source {
         let mut highlighted_lines = Vec::new();
 
         for (index, line) in self.code.lines().enumerate() {
-            let fragments = highlighter.highlight_line(line, &syntax_set)?;
+            let fragments = highlighter.highlight_line(line, &SYNTAXES)?;
 
             let mut spans = Vec::new();
             let number_style = Style::default()
@@ -90,13 +104,7 @@ impl Source {
             ));
 
             for (style, content) in fragments {
-                let mut ratatui_style = Self::transform_style(style);
-
-                if index == self.current_line as usize {
-                    ratatui_style = ratatui_style.add_modifier(Modifier::REVERSED);
-                }
-
-                spans.push(Span::styled(content, ratatui_style));
+                spans.push(Span::styled(content, Self::transform_style(style)));
             }
 
             highlighted_lines.push(Line::from(spans));
@@ -105,7 +113,17 @@ impl Source {
         Ok(highlighted_lines)
     }
 
-    pub fn render(&self, area: ratatui::layout::Rect, buf: &mut ratatui::buffer::Buffer) {
+    pub fn render(&mut self, area: Rect, buf: &mut ratatui::buffer::Buffer, border: Style) {
+        // Border plus padding take two rows at the top and two at the bottom.
+        let height = area.height.saturating_sub(4);
+
+        // Scroll just enough to keep the current line visible.
+        if self.current_line < self.scroll_y {
+            self.scroll_y = self.current_line;
+        } else if height > 0 && self.current_line - self.scroll_y >= height {
+            self.scroll_y = self.current_line - height + 1;
+        }
+
         let lines = match self.highlight() {
             Ok(lines) => lines,
             Err(error) => {
@@ -119,14 +137,38 @@ impl Source {
             .and_then(|name| name.to_str())
             .unwrap_or("No file loaded");
 
+        let hint = if self.reading { "[reading, Esc to leave] " } else { "" };
+
         Paragraph::new(lines)
             .block(
                 Block::bordered()
-                    .title(format!(" SOURCE - {title} "))
+                    .title(format!(" SOURCE - {title} {hint}"))
+                    .border_style(border)
                     .padding(Padding::new(1, 1, 1, 1)),
             )
             .scroll((self.scroll_y, self.scroll_x))
             .render(area, buf);
+
+        if self.reading && height > 0 {
+            // Spans everything between the side borders, padding included.
+            let bar = Rect::new(
+                area.x + 1,
+                area.y + 2 + (self.current_line - self.scroll_y),
+                area.width.saturating_sub(2),
+                1,
+            );
+
+            for position in bar.positions() {
+                if let Some(cell) = buf.cell_mut(position) {
+                    cell.set_style(
+                        Style::default()
+                            .fg(Color::Black)
+                            .bg(Color::Yellow)
+                            .add_modifier(Modifier::BOLD),
+                    );
+                }
+            }
+        }
     }
 
     fn transform(color: syntect::highlighting::Color) -> Color {

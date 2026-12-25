@@ -1,9 +1,12 @@
+//! Application state, key handling and the three panel layout.
+
 use std::{io::{Error, ErrorKind}, time::Duration};
 
 use ratatui::{layout::{Constraint, Direction, Layout, Rect}, style::{Color, Style}, widgets::{Block, List, ListItem, ListState, HighlightSpacing}};
 use time::OffsetDateTime;
 use time::macros::format_description;
 
+use crate::tui::output::Output;
 use crate::tui::source::Source;
 
 use super::terminal::Terminal;
@@ -86,11 +89,21 @@ define_menu! {
     crate::boots::generics::run, "src/boots/generics.rs"),
 }
 
+/// Panel that receives the keyboard, declared left to right.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Panel {
+    Menu,
+    Source,
+    Output,
+}
+
 pub struct App {
     list_state: ListState,
     is_running: bool,
     terminal: Terminal,
-    source: Source
+    source: Source,
+    output: Output,
+    focus: Panel
 }
 
 impl App {
@@ -115,7 +128,9 @@ impl App {
             list_state,
             is_running: true,
             terminal,
-            source
+            source,
+            output: Output::default(),
+            focus: Panel::Menu
         })
     }
 
@@ -127,7 +142,20 @@ impl App {
                 .map(|entry: &MenuEntry| ListItem::new(entry.label))
                 .collect();
 
+            self.output.poll();
+
+            let focus = self.focus;
             let list_state = &mut self.list_state;
+            let source = &mut self.source;
+            let output = &self.output;
+            // The focused panel gets a coloured border.
+            let border = |panel: Panel| {
+                if panel == focus {
+                    Style::default().fg(Color::LightGreen).bold()
+                } else {
+                    Style::default()
+                }
+            };
             self.terminal.draw(|frame| {
                 let area: Rect = frame.area();
                 let now: OffsetDateTime = OffsetDateTime::now_local().unwrap();
@@ -154,12 +182,11 @@ impl App {
                         .highlight_spacing(HighlightSpacing::Always)
                         .highlight_symbol("> ")
                         .block(Block::bordered()
+                        .border_style(border(Panel::Menu))
                         .title(format!(" FORGE {} - A Rust learning experience ", version))), layout[0], list_state,);
                 
-                self.source.render(layout[1], frame.buffer_mut());
-
-                frame.render_widget(Block::bordered()
-                .title(" OUTPUT "), layout[2]);
+                source.render(layout[1], frame.buffer_mut(), border(Panel::Source));
+                output.render(layout[2], frame.buffer_mut(), border(Panel::Output));
 
             })?;
 
@@ -169,18 +196,42 @@ impl App {
                         continue;
                     }
 
-                    match key.code {
-                        KeyCode::Down => self.next(),
-                        KeyCode::Up => self.previous(),
-                        KeyCode::Enter => {}
-                        KeyCode::Esc => self.stop(),
-                        _ => {}
-                    }
+                    self.handle_key(key.code);
                 }
             }
         }
 
         Ok(())
+    }
+
+    /// Left/Right change panel; the other keys depend on the focused one.
+    fn handle_key(&mut self, code: KeyCode) {
+        match (self.focus, code) {
+            (_, KeyCode::Left) => self.move_focus(2),
+            (_, KeyCode::Right) => self.move_focus(1),
+            // Esc leaves reading mode first; otherwise it quits.
+            (_, KeyCode::Esc) if self.source.is_reading() => self.source.set_reading(false),
+            (_, KeyCode::Esc) => self.stop(),
+            (Panel::Menu, KeyCode::Down) => self.next(),
+            (Panel::Menu, KeyCode::Up) => self.previous(),
+            (Panel::Menu, KeyCode::Enter) => {
+                if let Some(path) = self.source.path() {
+                    self.output.run(path);
+                }
+            }
+            (Panel::Source, KeyCode::Enter) => self.source.set_reading(true),
+            (Panel::Source, KeyCode::Down) if self.source.is_reading() => self.source.line_down(),
+            (Panel::Source, KeyCode::Up) if self.source.is_reading() => self.source.line_up(),
+            _ => {}
+        }
+    }
+
+    /// Moves focus `steps` panels to the right, wrapping around.
+    fn move_focus(&mut self, steps: usize) {
+        const PANELS: [Panel; 3] = [Panel::Menu, Panel::Source, Panel::Output];
+
+        self.source.set_reading(false);
+        self.focus = PANELS[(self.focus as usize + steps) % PANELS.len()];
     }
 
     pub fn next(&mut self) {
