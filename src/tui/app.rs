@@ -7,6 +7,7 @@ use time::macros::format_description;
 use crate::tui::editor;
 use crate::tui::explorer::Explorer;
 use crate::tui::output::Output;
+use crate::tui::search::{Kind, Search};
 use crate::tui::source::Source;
 
 use super::terminal::Terminal;
@@ -33,6 +34,7 @@ pub struct App {
     terminal: Terminal,
     source: Source,
     output: Output,
+    search: Option<Search>,
     focus: Panel
 }
 
@@ -47,6 +49,7 @@ impl App {
             terminal,
             source: Source::new(),
             output: Output::default(),
+            search: None,
             focus: Panel::Explorer
         };
 
@@ -59,7 +62,12 @@ impl App {
         while self.is_running {
             self.output.poll();
 
+            if let Some(search) = &mut self.search {
+                search.poll();
+            }
+
             let focus = self.focus;
+            let search = &mut self.search;
             let explorer = &mut self.explorer;
             let source = &mut self.source;
             let output = &self.output;
@@ -89,7 +97,14 @@ impl App {
 
                 let title = format!(" FORGE {} - {} ", version, explorer.name());
 
-                explorer.render(layout[0], frame.buffer_mut(), border(Panel::Explorer), title);
+                match search {
+                    Some(search) => {
+                        search.render(layout[0], frame.buffer_mut(), border(Panel::Explorer));
+                    }
+                    None => {
+                        explorer.render(layout[0], frame.buffer_mut(), border(Panel::Explorer), title);
+                    }
+                }
                 source.render(layout[1], frame.buffer_mut(), border(Panel::Source));
                 output.render(layout[2], frame.buffer_mut(), border(Panel::Output));
 
@@ -121,7 +136,13 @@ impl App {
             }
         }
 
+        if self.search.is_some() {
+            return self.handle_search_key(code);
+        }
+
         match (self.focus, code) {
+            (_, KeyCode::Char('f')) => self.open_search(Kind::Files),
+            (_, KeyCode::Char('/')) => self.open_search(Kind::Content),
             (Panel::Source, KeyCode::Left) if shift => self.source.scroll_left(),
             (Panel::Source, KeyCode::Right) if shift => self.source.scroll_right(),
             (_, KeyCode::Char('e')) => self.edit(),
@@ -155,6 +176,38 @@ impl App {
             (Panel::Source, KeyCode::Enter) => self.source.set_reading(true),
             (Panel::Source, KeyCode::Down) if self.source.is_reading() => self.source.line_down(),
             (Panel::Source, KeyCode::Up) if self.source.is_reading() => self.source.line_up(),
+            _ => {}
+        }
+    }
+
+    fn open_search(&mut self, kind: Kind) {
+        self.source.set_reading(false);
+        self.focus = Panel::Explorer;
+        self.search = Some(Search::new(kind, self.explorer.root()));
+    }
+
+    fn handle_search_key(&mut self, code: KeyCode) {
+        let Some(search) = &mut self.search else {
+            return;
+        };
+
+        match code {
+            KeyCode::Down => search.next(),
+            KeyCode::Up => search.previous(),
+            KeyCode::Enter => {
+                if let Some(hit) = search.submit() {
+                    self.search = None;
+                    self.explorer.reveal(&hit.path);
+                    self.source.load(&hit.path);
+                    self.source.go_to(hit.line.unwrap_or(0));
+                    self.focus = Panel::Source;
+                }
+            }
+            KeyCode::Esc if search.is_typing() => self.search = None,
+            KeyCode::Backspace if search.is_typing() => search.pop(),
+            KeyCode::Char(c) if search.is_typing() => search.push(c),
+            KeyCode::Char('q' | 'Q') => self.search = None,
+            KeyCode::Char('/') => search.edit_query(),
             _ => {}
         }
     }

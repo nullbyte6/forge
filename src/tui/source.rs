@@ -122,6 +122,12 @@ impl Source {
         self.current_line = (self.current_line + 1).min(last);
     }
 
+    pub fn go_to(&mut self, line: usize) {
+        self.current_line = line.min(self.total.saturating_sub(1));
+        self.scroll_y = self.current_line.saturating_sub(5);
+        self.reading = true;
+    }
+
     pub fn scroll_left(&mut self) {
         self.scroll_x = self.scroll_x.saturating_sub(SCROLL_STEP);
     }

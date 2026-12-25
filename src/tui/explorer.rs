@@ -54,6 +54,22 @@ impl Explorer {
             .into_owned()
     }
 
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
+    pub fn reveal(&mut self, path: &Path) {
+        for dir in path.ancestors().skip(1).take_while(|dir| *dir != self.root) {
+            self.expanded.insert(dir.to_path_buf());
+        }
+
+        self.refresh();
+
+        if let Some(index) = self.entries.iter().position(|entry| entry.path == path) {
+            self.state.select(Some(index));
+        }
+    }
+
     pub fn selected_file(&self) -> Option<&Path> {
         self.selected()
             .filter(|entry| !entry.is_dir)
