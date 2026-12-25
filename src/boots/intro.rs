@@ -14,6 +14,8 @@ pub fn run() {
 /// numbers outside the menu are rejected by the range check. Options are shown from 1 but the array
 /// is indexed from 0, hence `choice - 1`.
 ///
+/// If the input is closed, `read_line` returns 0 and the menu ends, since no more text can arrive.
+///
 /// # Panics
 ///
 /// Panics if standard input cannot be read.
@@ -31,7 +33,12 @@ fn menu_loop() {
         print!("Select your option: ");
         let _ = stdout().flush();
 
-        stdin().read_line(&mut input).expect("Failed to read input");
+        let read = stdin().read_line(&mut input).expect("Failed to read input");
+
+        if read == 0 {
+            println!("\nNo input.");
+            return;
+        }
 
         match input.trim().parse::<usize>() {
             Ok(value) => {

@@ -9,6 +9,8 @@ use std::io::{stdin, stdout, Write};
 /// `choice` equals the number of entries, so the last lesson, Generic Traits, also closes the menu
 /// once it finishes.
 ///
+/// If the input is closed, `read_line` returns 0 and the menu ends, since no more text can arrive.
+///
 /// # Panics
 ///
 /// Panics if standard input cannot be read.
@@ -38,9 +40,12 @@ pub fn _run() {
         print!("Select your option: ");
         let _ = stdout().flush();
 
-        stdin()
-            .read_line(&mut input)
-            .expect("Failed to read input");
+        let read = stdin().read_line(&mut input).expect("Failed to read input");
+
+        if read == 0 {
+            println!("\nNo input.");
+            return;
+        }
 
         match input.trim().parse::<usize>() {
             Ok(value) => {

@@ -4,7 +4,7 @@ use std::{io::{Write, stdin, stdout}};
 
 /// Prints a title and runs the three loop examples in order.
 pub fn run() {
-    println!("\nForge - Introduction");
+    println!("\nForge - Control Flow");
     menu_loop();
     nested_loops();
     label_loops();
@@ -14,6 +14,8 @@ pub fn run() {
 ///
 /// Shows that `loop` is an expression: `break menu[value - 1]` ends the loop and hands the chosen
 /// text to `result`.
+///
+/// If the input is closed, `read_line` returns 0 and the menu ends, since no more text can arrive.
 ///
 /// # Panics
 ///
@@ -31,7 +33,13 @@ fn menu_loop() {
         print!("Select your option: ");
         let _ = stdout().flush();
 
-        stdin().read_line(&mut input).expect("Failed to read input");
+        let read = stdin().read_line(&mut input).expect("Failed to read input");
+
+        if read == 0 {
+            println!("\nNo input.");
+            return;
+        }
+
         match input.trim().parse::<usize>() {
             Ok(value) => {
 
