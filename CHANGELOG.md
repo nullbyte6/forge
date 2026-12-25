@@ -42,6 +42,9 @@
 - `bdaa898` Add README with overview and setup
 - `cd3d3e1` Add keybinds, runners and editor sections to README
 - `0de793d` Add lessons, structure and license sections to README
+- `9b2f27a` Add doc comments to the lessons and text menu
+- `5210864` Add doc comments to the app, panels and popups
+- `006fb57` Add doc comments to the runner, search and editor
 
 ## 1.26.12 - 2026-12-24
 
