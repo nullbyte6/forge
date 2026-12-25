@@ -1,6 +1,6 @@
 # Changelog
 
-## 26.12 - 2026-12-25
+## 1.26.12 - 2026-12-25
 
 - `0ed1cda` Added syntect dependency to Cargo
 - `661165d` Added source.rs with source code block
@@ -38,8 +38,9 @@
 - `4a8bab3` Fix typed input being consumed by the compiler
 - `61613c7` Update increased max byte size to 2048x2048 per file
 - `5de19a0` Add keybind list popup with K
+- `f328aae` Update program versioning to 1.yy.MM
 
-## 26.12 - 2026-12-24
+## 1.26.12 - 2026-12-24
 
 - `c0f142a` Added introduction to collections, with vectors Vec<T>
 - `48abb6b` Added first collections.rs exercise
@@ -70,7 +71,7 @@
 - `702e120` Added first panel gridding
 - `cb31cdd` Added last panel for full distribution
 
-## 26.12 - 2026-12-23
+## 1.26.12 - 2026-12-23
 
 - `7212505` Added first lesson on structs, properly, before lifetimes
 - `9b2073d` Added all about core structs and impl methods
@@ -83,7 +84,7 @@
 - `5d9750d` Added roadmap for the following: enums, collections, iterators, error handling and generics
 - `9b6c019` Added enums introduction and parsing of parameters, moving on to Option
 
-## 26.12 - 2026-12-22
+## 1.26.12 - 2026-12-22
 
 - `f80beba` Added initial files for Forge, my own personal Rust learning experience
 - `0793a15` Feat first goal, str vs String, printing arrays
