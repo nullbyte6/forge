@@ -21,12 +21,13 @@ pub struct MenuEntry {
     pub _item: MenuItem,
     pub label: &'static str,
     pub runner: SectionRunner,
+    pub source: &'static str
 }
 
 macro_rules! define_menu {
     (
         $(
-            $variant:ident => ($label:literal, $runner:path)
+            $variant:ident => ($label:literal, $runner:path, $source:literal)
         ),+ $(,)?
     ) => {
         #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -48,6 +49,7 @@ macro_rules! define_menu {
                             _item: Self::$variant,
                             label: $label,
                             runner: $runner,
+                            source: $source,
                         }
                     ),+
                 ]
@@ -58,30 +60,30 @@ macro_rules! define_menu {
 
 define_menu! {
     Introduction => ("Introduction", 
-    crate::boots::intro::run),
+    crate::boots::intro::run, "src/boots/intro.rs"),
 
     ControlFlow => ("Control Flow and Loops", 
-    crate::boots::control_flow::run),
+    crate::boots::control_flow::run, "src/boots/control_flow.rs"),
 
     Functions => ("Functions", 
-    crate::boots::functions::run),
+    crate::boots::functions::run, "src/boots/functions.rs"),
 
     Ownership => ("Ownership and Borrowing", 
-    crate::boots::ownership::run),
+    crate::boots::ownership::run, "src/boots/ownership.rs"),
 
     Structs => ("Structs and Implementations", 
-    crate::boots::structs::run),
+    crate::boots::structs::run, "src/boots/structs.rs"),
 
     Enums => ("Enums", 
-    crate::boots::enums::run),
+    crate::boots::enums::run, "src/boots/enums.rs"),
 
-    Collections => ("Collections and Iterators", crate::boots::collections::run),
+    Collections => ("Collections and Iterators", crate::boots::collections::run, "src/boots/collections.rs"),
 
     ErrorHandling => ("Error Handling", 
-    crate::boots::error_handling::run),
+    crate::boots::error_handling::run, "src/boots/error_handling.rs"),
 
     Generics => ("Generic Traits", 
-    crate::boots::generics::run),
+    crate::boots::generics::run, "src/boots/generics.rs"),
 }
 
 pub struct App {
@@ -99,7 +101,10 @@ impl App {
         list_state.select(Some(0));
 
         let mut source = Source::new(String::new());
-        source.load("src/main.rs").map_err(|error| {
+        let index = list_state.selected().unwrap();
+        let entry = &MenuItem::entries()[index];
+
+        source.load(entry.source).map_err(|error| {
             Error::new(ErrorKind::Other, error.to_string())
         })?;
 
@@ -165,11 +170,7 @@ impl App {
                         KeyCode::Down => self.next(),
                         KeyCode::Up => self.previous(),
                         KeyCode::Enter => {
-                            if let Some(index) = self.list_state.selected() {
-                                if let Some(entry) = MenuItem::entries().get(index) {
-                                    (entry.runner)();
-                                }
-                            }
+                            todo!()
                         }
                         KeyCode::Esc => self.stop(),
                         _ => {}
@@ -190,6 +191,7 @@ impl App {
         };
 
         self.list_state.select(Some(next));
+        let _ = self.update_source();
     }
 
     pub fn previous(&mut self) {
@@ -201,6 +203,21 @@ impl App {
         };
 
         self.list_state.select(Some(previous));
+        let _ = self.update_source();
+    }
+
+    fn update_source(&mut self) -> std::io::Result<()> {
+        let index: usize = self.list_state.selected().unwrap_or(0);
+
+        let entry: &MenuEntry = MenuItem::entries()
+            .get(index)
+            .ok_or_else(|| Error::new(ErrorKind::NotFound, "Menu entry not found"))?;
+
+        self.source.load(entry.source).map_err(|error: Box<dyn std::error::Error>| {
+            Error::other(error.to_string())
+        })?;
+
+        Ok(())
     }
 
     pub fn stop(&mut self) {

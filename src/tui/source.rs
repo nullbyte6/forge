@@ -97,7 +97,7 @@ impl Source {
                 let mut ratatui_style = Self::transform_style(style);
 
                 if index == self.current_line as usize {
-                    ratatui_style = ratatui_style.bg(Color::DarkGray);
+                    ratatui_style = ratatui_style.add_modifier(Modifier::REVERSED);
                 }
 
                 spans.push(Span::styled(content, ratatui_style));
@@ -129,7 +129,38 @@ impl Source {
     }
 
     fn transform(color: syntect::highlighting::Color) -> Color {
-        Color::Rgb(color.r, color.g, color.b)
+        let (r, g, b) = (color.r, color.g, color.b);
+
+        let colors = [
+            (Color::Black, (0, 0, 0)),
+            (Color::Rgb(128, 0, 0), (128, 0, 0)),
+            (Color::Rgb(0, 128, 0), (0, 128, 0)),
+            (Color::Rgb(128, 128, 0), (128, 128, 0)),
+            (Color::Rgb(0, 0, 128), (0, 0, 128)),
+            (Color::Rgb(128, 0, 128), (128, 0, 128)),
+            (Color::Rgb(0, 128, 128), (0, 128, 128)),
+            (Color::Gray, (192, 192, 192)),
+            (Color::DarkGray, (128, 128, 128)),
+            (Color::Red, (255, 0, 0)),
+            (Color::Green, (0, 255, 0)),
+            (Color::Yellow, (255, 255, 0)),
+            (Color::Blue, (0, 0, 255)),
+            (Color::Magenta, (255, 0, 255)),
+            (Color::Cyan, (0, 255, 255)),
+            (Color::White, (255, 255, 255)),
+        ];
+
+        colors
+            .iter()
+            .min_by_key(|(_, (cr, cg, cb))| {
+                let dr = r as i32 - cr;
+                let dg = g as i32 - cg;
+                let db = b as i32 - cb;
+
+                dr * dr + dg * dg + db * db
+            })
+            .map(|(color, _)| *color)
+            .unwrap_or(Color::White)
     }
 
     fn transform_font_style(font_style: FontStyle) -> Modifier {
@@ -153,7 +184,6 @@ impl Source {
     fn transform_style(style: syntect::highlighting::Style) -> Style {
         Style::default()
             .fg(Self::transform(style.foreground))
-            .bg(Self::transform(style.background))
             .add_modifier(Self::transform_font_style(style.font_style))
     }
 }
