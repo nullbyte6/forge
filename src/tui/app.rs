@@ -1,3 +1,5 @@
+//! Main application: owns the panels, runs the event loop and decides what each key does.
+
 use std::{path::{Path, PathBuf}, time::{Duration, Instant}};
 
 use ratatui::{layout::{Constraint, Direction, Layout, Rect}, style::{Color, Style}};
@@ -23,28 +25,54 @@ use crossterm::event::{
     KeyModifiers
 };
 
+/// The three panels that can have the focus. Their order matches their position on screen, which
+/// `move_focus` relies on.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Panel {
+    /// File tree on the left, also used by the search.
     Explorer,
+    /// Code viewer in the middle.
     Source,
+    /// Program output on the right.
     Output,
 }
 
+/// How often the disk is checked for changes made outside Forge.
 const SYNC_EVERY: Duration = Duration::from_secs(1);
 
+/// Whole state of the application.
 pub struct App {
+    /// File tree of the open folder.
     explorer: Explorer,
+    /// Keeps the main loop alive; `stop` sets it to `false`.
     is_running: bool,
+    /// Terminal being drawn to. It is restored when the application is dropped.
     terminal: Terminal,
+    /// Viewer of the current file.
     source: Source,
+    /// Panel that runs files and shows what they print.
     output: Output,
+    /// Open search, which takes the place of the explorer on screen.
     search: Option<Search>,
+    /// Open popup to create, delete or rename a file.
     prompt: Option<Prompt>,
+    /// Open keybind list.
     help: Option<Help>,
+    /// Panel that receives the keys that depend on the focus.
     focus: Panel
 }
 
+/// Main loop, key handling and coordination between panels.
 impl App {
+    /// Opens the folder `root` and prepares the terminal, with the focus on the explorer and the
+    /// selected file, if any, already previewed.
+    ///
+    /// The explorer is created first, so an invalid folder is reported before the terminal changes
+    /// mode.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the folder cannot be read or the terminal cannot be set up.
     pub fn new(root: &Path) -> std::io::Result<Self> {
         let explorer = Explorer::new(root)?;
         let terminal = Terminal::init()?;
@@ -66,6 +94,21 @@ impl App {
         Ok(app)
     }
 
+    /// Runs the main loop until the user quits.
+    ///
+    /// Each iteration syncs with the disk if it is time to, collects the results of background
+    /// work, draws a frame and waits up to 250 ms for an event. That timeout is what keeps the
+    /// output refreshing while no key is pressed.
+    ///
+    /// The version in the title is built from the current year and month, not from `Cargo.toml`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if drawing or reading events fails.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the local time zone cannot be determined.
     pub fn run(&mut self) -> std::io::Result<()> {
         let mut synced = Instant::now();
 
@@ -81,6 +124,8 @@ impl App {
                 search.poll();
             }
 
+            // Separate borrows of each field, so that the closure does not borrow the whole `self`
+            // while `self.terminal` is in use.
             let focus = self.focus;
             let search = &mut self.search;
             let explorer = &mut self.explorer;
@@ -136,6 +181,7 @@ impl App {
 
             if event::poll(Duration::from_millis(250))? {
                 if let Event::Key(key) = event::read()? {
+                    // Windows also reports key releases, which would trigger every action twice.
                     if key.kind != KeyEventKind::Press {
                         continue;
                     }
@@ -148,6 +194,16 @@ impl App {
         Ok(())
     }
 
+    /// Sends a key to whatever should receive it, from highest to lowest priority: the keybind
+    /// list, the prompt, the run confirmation, the search, the input of the running program and,
+    /// finally, the general keybinds.
+    ///
+    /// While a run awaits confirmation, Enter accepts it and Q rejects it. Any other key also
+    /// rejects it, but then continues and performs its usual action.
+    ///
+    /// In the general keybinds the order of the arms matters: Shift with an arrow scrolls the code
+    /// before the plain arrows can change the focus, and Q leaves reading mode before it can quit.
+    /// `R` renames, while `r` runs.
     fn handle_key(&mut self, key: KeyEvent) {
         let code = key.code;
         let shift = key.modifiers.contains(KeyModifiers::SHIFT);
@@ -232,12 +288,23 @@ impl App {
         }
     }
 
+    /// Starts the program awaiting confirmation and focuses the output, so that typing goes
+    /// straight to it.
     fn confirm_run(&mut self) {
         self.source.set_reading(false);
         self.focus = Panel::Output;
         self.output.confirm();
     }
 
+    /// Handles a key while a program is running and the output has the focus. Returns whether the
+    /// key was used.
+    ///
+    /// Characters go to the line being typed, Enter sends it, Esc and Ctrl+C stop the program, and
+    /// Ctrl+D and Ctrl+Z close its input. Only the left and right arrows are left unused, so that
+    /// the focus can still move away; other keys are swallowed.
+    ///
+    /// Ctrl together with Alt does not count as Ctrl, because Windows reports AltGr that way and it
+    /// is needed to type characters such as `@`.
     fn handle_input_key(&mut self, key: KeyEvent) -> bool {
         let control = key.modifiers.contains(KeyModifiers::CONTROL)
             && !key.modifiers.contains(KeyModifiers::ALT);
@@ -256,12 +323,21 @@ impl App {
         true
     }
 
+    /// Opens a new search of the given kind over the whole folder, in place of the explorer.
     fn open_search(&mut self, kind: Kind) {
         self.source.set_reading(false);
         self.focus = Panel::Explorer;
         self.search = Some(Search::new(kind, self.explorer.root()));
     }
 
+    /// Handles a key while the search is open.
+    ///
+    /// Enter either launches the search or opens the selected result: the file is revealed in the
+    /// explorer and shown in the source panel at the matching line, or at the first one when
+    /// searching by file name.
+    ///
+    /// While the query is being typed, characters are added to it. Otherwise they act as shortcuts:
+    /// Q closes the search, `/` edits the query and K shows the keybinds.
     fn handle_search_key(&mut self, code: KeyCode) {
         let Some(search) = &mut self.search else {
             return;
@@ -289,11 +365,14 @@ impl App {
         }
     }
 
+    /// Leaves reading mode and shows the given prompt.
     fn open_prompt(&mut self, prompt: Prompt) {
         self.source.set_reading(false);
         self.prompt = Some(prompt);
     }
 
+    /// Passes a key to the open prompt and acts on its reply: keep it open, close it, or close it
+    /// and apply the change it made.
     fn handle_prompt_key(&mut self, key: KeyEvent) {
         let Some(prompt) = &mut self.prompt else {
             return;
@@ -309,6 +388,12 @@ impl App {
         }
     }
 
+    /// Updates the panels after the prompt has changed a file on disk.
+    ///
+    /// - A created file is selected in the explorer and previewed.
+    /// - A removed file is cleared from the source panel if it was being shown, and the next
+    ///   selection is previewed.
+    /// - A renamed file is selected under its new name and previewed.
     fn apply(&mut self, change: Change) {
         match change {
             Change::Created(path) => {
@@ -336,10 +421,14 @@ impl App {
         }
     }
 
+    /// Returns whether `path` is the file loaded in the source panel.
     fn is_shown(&self, path: &Path) -> bool {
         self.source.path().is_some_and(|shown| Path::new(shown) == path)
     }
 
+    /// Returns the file that edit, delete and rename act on: the loaded one if the source panel has
+    /// the focus, or the one selected in the explorer otherwise. The two can differ, for example
+    /// when a folder is selected.
     fn shown_file(&self) -> Option<PathBuf> {
         let shown = match self.focus {
             Panel::Source => self.source.path().map(Path::new),
@@ -349,6 +438,10 @@ impl App {
         shown.map(Path::to_path_buf)
     }
 
+    /// Opens the current file in the external editor, handing it the terminal until it is closed.
+    ///
+    /// Files that are not text are rejected. Errors are shown in the output panel, and the file is
+    /// reloaded afterwards in any case, since it has probably changed.
     fn edit(&mut self) {
         let Some(path) = self.shown_file() else {
             return;
@@ -372,6 +465,8 @@ impl App {
         self.source.load(&path);
     }
 
+    /// Moves the focus `steps` panels to the right, wrapping around, and leaves reading mode. With
+    /// three panels, moving 2 to the right is the same as moving 1 to the left.
     fn move_focus(&mut self, steps: usize) {
         const PANELS: [Panel; 3] = [Panel::Explorer, Panel::Source, Panel::Output];
 
@@ -379,6 +474,11 @@ impl App {
         self.focus = PANELS[(self.focus as usize + steps) % PANELS.len()];
     }
 
+    /// Brings the panels up to date with changes made on disk by other programs.
+    ///
+    /// The source panel is cleared if its file no longer exists. The preview is refreshed only when
+    /// that happens or when the selection has changed, since loading a file goes back to its
+    /// beginning and would lose the reading position.
     fn sync(&mut self) {
         let selected = self.explorer.selected_file().map(Path::to_path_buf);
         let gone = self.source.path().is_some_and(|path| !Path::new(path).exists());
@@ -396,12 +496,15 @@ impl App {
         self.source.sync();
     }
 
+    /// Shows the selected file in the source panel. Does nothing if a folder is selected, so the
+    /// last file stays visible.
     fn preview(&mut self) {
         if let Some(path) = self.explorer.selected_file() {
             self.source.load(path);
         }
     }
 
+    /// Ends the main loop after the current iteration.
     pub fn stop(&mut self) {
         self.is_running = false;
     }

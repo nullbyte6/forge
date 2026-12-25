@@ -1,3 +1,5 @@
+//! Popup that lists every keybind.
+
 use crossterm::event::KeyCode;
 use ratatui::{
     buffer::Buffer,
@@ -7,9 +9,13 @@ use ratatui::{
     widgets::{Block, Clear, Padding, Paragraph, Widget},
 };
 
+/// Preferred width of the popup, in columns.
 const WIDTH: u16 = 64;
+/// Width reserved for the key names, so that the descriptions line up.
 const KEY_WIDTH: usize = 16;
 
+/// Contents of the popup: each section has a title and its pairs of key and description. It must be
+/// updated by hand whenever a keybind changes.
 const SECTIONS: [(&str, &[(&str, &str)]); 6] = [
     ("General", &[
         ("K", "Show or hide this list"),
@@ -52,12 +58,19 @@ const SECTIONS: [(&str, &[(&str, &str)]); 6] = [
     ]),
 ];
 
+/// State of the keybind popup. It exists only while the popup is open.
 #[derive(Default)]
 pub struct Help {
+    /// Number of lines scrolled down from the top.
     scroll: u16,
 }
 
+/// Input handling and drawing of the popup.
 impl Help {
+    /// Handles a key and returns whether the popup stays open. K, Q and Esc close it, and the
+    /// arrows scroll it.
+    ///
+    /// The scroll is not limited here, because the size of the popup is only known in `render`.
     pub fn handle(&mut self, code: KeyCode) -> bool {
         match code {
             KeyCode::Char('k' | 'K' | 'q' | 'Q') | KeyCode::Esc => return false,
@@ -69,6 +82,10 @@ impl Help {
         true
     }
 
+    /// Draws the popup centred in `area`, shrinking it if there is not enough room.
+    ///
+    /// Also limits the scroll so that it cannot go past the last line, which is why it needs `&mut
+    /// self`.
     pub fn render(&mut self, area: Rect, buf: &mut Buffer) {
         let mut lines = Vec::new();
 
@@ -102,6 +119,7 @@ impl Help {
             .border_style(Style::default().fg(Color::LightGreen).bold())
             .padding(Padding::horizontal(1));
 
+        // Erases the panels underneath before drawing on top of them.
         Clear.render(popup, buf);
         Paragraph::new(lines)
             .scroll((self.scroll, 0))

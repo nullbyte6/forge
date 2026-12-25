@@ -1,3 +1,5 @@
+//! Code viewer panel, with syntax highlighting.
+
 use std::{
     fs::{metadata, read_to_string},
     io::ErrorKind,
@@ -21,33 +23,56 @@ use syntect::{
 
 use two_face::{syntax, theme};
 
+/// Largest file that can be previewed: 4 MiB.
 const MAX_BYTES: u64 = 2048 * 2048;
+/// Lines longer than this many bytes are not highlighted and are cut to this many characters, since
+/// minified files would be very slow otherwise.
 const MAX_LINE: usize = 2000;
+/// Columns moved by each horizontal scroll.
 const SCROLL_STEP: u16 = 8;
 
+/// Syntax definitions, including the extra languages of `two_face`. They are loaded once, on first
+/// use.
 static SYNTAXES: LazyLock<SyntaxSet> = LazyLock::new(syntax::extra_no_newlines);
 
+/// GitHub colour theme, loaded once, on first use. It is meant for light backgrounds; `transform`
+/// adapts its colours to a dark one.
 static THEME: LazyLock<Theme> = LazyLock::new(|| {
     theme::extra()
         .get(theme::EmbeddedThemeName::Github)
         .clone()
 });
 
+/// State of the viewer. Lines are highlighted only when they need to be shown, and are then kept in
+/// `lines`.
 pub struct Source {
+    /// Content of the file, or a message if it cannot be shown.
     code: String,
+    /// Path of the loaded file.
     path: Option<String>,
+    /// Modification date and size when it was loaded, used to detect changes.
     stamp: Option<(SystemTime, u64)>,
+    /// Highlighter with the state left by the last processed line.
     highlighter: HighlightLines<'static>,
+    /// Lines already highlighted, always from the start of the file.
     lines: Vec<Line<'static>>,
+    /// Position in `code`, in bytes, of the first line not highlighted yet.
     offset: usize,
+    /// Total number of lines in the file.
     total: usize,
+    /// Columns scrolled to the right.
     scroll_x: u16,
+    /// First visible line, counting from 0.
     scroll_y: usize,
+    /// Line being read, counting from 0.
     current_line: usize,
+    /// Whether reading mode is on, which highlights the current line and lets the arrows move it.
     reading: bool,
 }
 
+/// Loading, navigation, highlighting and drawing of the code.
 impl Source {
+    /// Creates an empty viewer.
     pub fn new() -> Self {
         Self {
             code: String::new(),
@@ -64,6 +89,11 @@ impl Source {
         }
     }
 
+    /// Loads a file and goes back to its beginning. Reading mode is not changed.
+    ///
+    /// The language is looked up by the full file name (for files such as `Makefile`), then by
+    /// extension, and then by the first line (for scripts that start with `#!`). If none matches,
+    /// it is shown as plain text.
     pub fn load(&mut self, path: &Path) {
         self.stamp = Self::stamp(path);
         self.code = Self::read(path);
@@ -87,10 +117,13 @@ impl Source {
         self.current_line = 0;
     }
 
+    /// Goes back to the initial state, with no file.
     pub fn clear(&mut self) {
         *self = Self::new();
     }
 
+    /// Reloads the file if it has changed on disk, keeping the position as far as the new length
+    /// allows.
     pub fn sync(&mut self) {
         let Some(path) = self.path.clone() else {
             return;
@@ -109,12 +142,17 @@ impl Source {
         self.scroll_y = y.min(self.current_line);
     }
 
+    /// Returns the modification date and size of a file, or `None` if they cannot be read.
     fn stamp(path: &Path) -> Option<(SystemTime, u64)> {
         let data = metadata(path).ok()?;
 
         Some((data.modified().ok()?, data.len()))
     }
 
+    /// Reads a file for display, replacing each tab with four spaces.
+    ///
+    /// It never fails: folders, binary files, files that are too large and errors produce a message
+    /// that is shown in place of the code.
     fn read(path: &Path) -> String {
         match metadata(path) {
             Ok(data) if !data.is_file() => return "[not a regular file]".to_owned(),
@@ -133,41 +171,54 @@ impl Source {
         }
     }
 
+    /// Returns the path of the loaded file.
     pub fn path(&self) -> Option<&str> {
         self.path.as_deref()
     }
 
+    /// Returns whether reading mode is on.
     pub fn is_reading(&self) -> bool {
         self.reading
     }
 
+    /// Turns reading mode on or off.
     pub fn set_reading(&mut self, reading: bool) {
         self.reading = reading;
     }
 
+    /// Moves to the previous line, stopping at the first.
     pub fn line_up(&mut self) {
         self.current_line = self.current_line.saturating_sub(1);
     }
 
+    /// Moves to the next line, stopping at the last.
     pub fn line_down(&mut self) {
         let last = self.total.saturating_sub(1);
         self.current_line = (self.current_line + 1).min(last);
     }
 
+    /// Jumps to a line, counting from 0, and turns on reading mode. Up to five previous lines are
+    /// left visible for context.
     pub fn go_to(&mut self, line: usize) {
         self.current_line = line.min(self.total.saturating_sub(1));
         self.scroll_y = self.current_line.saturating_sub(5);
         self.reading = true;
     }
 
+    /// Scrolls the code to the left, stopping at the edge.
     pub fn scroll_left(&mut self) {
         self.scroll_x = self.scroll_x.saturating_sub(SCROLL_STEP);
     }
 
+    /// Scrolls the code to the right, up to `MAX_LINE` columns.
     pub fn scroll_right(&mut self) {
         self.scroll_x = self.scroll_x.saturating_add(SCROLL_STEP).min(MAX_LINE as u16);
     }
 
+    /// Highlights the lines still pending until there are `end` of them, or the file ends.
+    ///
+    /// They have to be processed in order, because the colour of a line may depend on the previous
+    /// ones, as in a multiline comment. Each line gets its number at the start.
     fn highlight_until(&mut self, end: usize) {
         while self.lines.len() < end {
             let Some(raw) = self.code[self.offset..].split_inclusive('\n').next() else {
@@ -202,7 +253,12 @@ impl Source {
         }
     }
 
+    /// Draws the visible part of the code.
+    ///
+    /// First it adjusts the vertical scroll so that the current line is visible, and highlights the
+    /// lines that are missing. In reading mode, it paints a bar over the current line at the end.
     pub fn render(&mut self, area: Rect, buf: &mut ratatui::buffer::Buffer, border: Style) {
+        // Four rows are taken by the border and the padding, two at each end.
         let height = usize::from(area.height.saturating_sub(4));
 
         if self.current_line < self.scroll_y {
@@ -254,6 +310,11 @@ impl Source {
         }
     }
 
+    /// Adapts a theme colour to a dark background.
+    ///
+    /// Adding the same amount to the three components turns dark colours into light ones while
+    /// keeping the differences between them, and therefore the hue. Colours that are already light
+    /// are not shifted. The result is then moved 20% closer to white.
     fn transform(color: syntect::highlighting::Color) -> Color {
         let max = color.r.max(color.g).max(color.b);
         let min = color.r.min(color.g).min(color.b);
@@ -271,6 +332,7 @@ impl Source {
         )
     }
 
+    /// Converts the bold, italic and underline styles of `syntect` to those of Ratatui.
     fn transform_font_style(font_style: FontStyle) -> Modifier {
         let mut modifier = Modifier::empty();
 
@@ -289,6 +351,8 @@ impl Source {
         modifier
     }
 
+    /// Converts a complete `syntect` style to Ratatui. The background is ignored, so that the
+    /// terminal's own is kept.
     fn transform_style(style: syntect::highlighting::Style) -> Style {
         Style::default()
             .fg(Self::transform(style.foreground))

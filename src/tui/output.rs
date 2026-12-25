@@ -1,3 +1,5 @@
+//! Panel that runs files, shows what they print and sends them what the user types.
+
 use std::path::Path;
 
 use ratatui::{
@@ -10,19 +12,34 @@ use ratatui::{
 
 use crate::tui::runner::{self, Event, Job, Plan};
 
+/// Maximum size of the log, in bytes. The oldest text is discarded beyond it.
 const LIMIT: usize = 64 * 1024;
+/// Maximum number of events handled per frame, so that a program that prints nonstop cannot freeze
+/// the interface.
 const EVENTS_PER_POLL: usize = 256;
 
+/// State of the output panel. A run goes through three stages: awaiting confirmation
+/// (`confirming`), running (`job`), and finished, when only the log remains.
 #[derive(Default)]
 pub struct Output {
+    /// Name shown in the title, normally that of the file being run.
     title: String,
+    /// Raw bytes printed so far. They are decoded only when drawn, because a chunk may end in the
+    /// middle of a character.
     log: Vec<u8>,
+    /// Run waiting for the user to accept it.
     confirming: Option<Plan>,
+    /// Program currently running.
     job: Option<Job>,
+    /// Line being typed for the program, not sent yet.
     typed: String,
 }
 
+/// Running programs and drawing their output.
 impl Output {
+    /// Works out how to run `path` and asks for confirmation, showing the command and the folder.
+    /// If the file cannot be run, the reason is shown instead. Does nothing while another program
+    /// is running.
     pub fn prepare(&mut self, path: &Path) {
         if self.job.is_some() {
             return;
@@ -49,6 +66,7 @@ impl Output {
         self.log = message.into_bytes();
     }
 
+    /// Replaces the contents of the panel with a message, unless a program is running.
     pub fn message(&mut self, title: &str, text: String) {
         if self.job.is_none() {
             self.title = title.to_owned();
@@ -56,10 +74,12 @@ impl Output {
         }
     }
 
+    /// Returns whether a run is waiting for confirmation.
     pub fn is_confirming(&self) -> bool {
         self.confirming.is_some()
     }
 
+    /// Starts the run that was waiting for confirmation, with an empty log.
     pub fn confirm(&mut self) {
         if let Some(plan) = self.confirming.take() {
             self.log.clear();
@@ -68,24 +88,30 @@ impl Output {
         }
     }
 
+    /// Rejects the run that was waiting for confirmation, if there is one.
     pub fn discard(&mut self) {
         if self.confirming.take().is_some() {
             self.log = b"Not run.".to_vec();
         }
     }
 
+    /// Returns whether a program is running.
     pub fn is_running(&self) -> bool {
         self.job.is_some()
     }
 
+    /// Adds a character to the line being typed.
     pub fn push(&mut self, c: char) {
         self.typed.push(c);
     }
 
+    /// Deletes the last character of the line being typed.
     pub fn pop(&mut self) {
         self.typed.pop();
     }
 
+    /// Sends the typed line to the program, followed by a line break. It is also added to the log,
+    /// since the program does not echo its input.
     pub fn submit(&mut self) {
         if let Some(job) = &self.job {
             let line = std::mem::take(&mut self.typed) + "\n";
@@ -95,18 +121,25 @@ impl Output {
         }
     }
 
+    /// Closes the input of the program, which then reads an end of file.
     pub fn close_input(&self) {
         if let Some(job) = &self.job {
             job.close_input();
         }
     }
 
+    /// Asks for the program to be stopped. It is still considered running until `poll` receives the
+    /// end event.
     pub fn cancel(&mut self) {
         if let Some(job) = &self.job {
             job.cancel();
         }
     }
 
+    /// Collects what the program has printed since the last call, without waiting. Called once per
+    /// frame.
+    ///
+    /// Trims the log to `LIMIT` and forgets the job once it has finished.
     pub fn poll(&mut self) {
         let Some(job) = &self.job else {
             return;
@@ -129,6 +162,12 @@ impl Output {
         }
     }
 
+    /// Draws the end of the log, wrapped to the width of the panel, with a title that shows the
+    /// state of the run.
+    ///
+    /// When the panel has the focus and a program is running, the line being typed appears after
+    /// the log, followed by a cursor. Lines are wrapped by hand to know how many there are and show
+    /// only the last ones that fit.
     pub fn render(&self, area: Rect, buf: &mut Buffer, border: Style, focused: bool) {
         let typing = focused && self.job.is_some();
 
@@ -185,6 +224,16 @@ impl Output {
     }
 }
 
+/// Removes terminal control codes from `text`, since they would corrupt the screen. Line breaks and
+/// tabs are kept.
+///
+/// It recognises these sequences, all of which start with the escape character:
+///
+/// - `ESC [`, used for colours and cursor movement, which ends with a character from `@` to `~`.
+/// - `ESC ]`, used for things like the window title, which ends with a bell or with another escape
+///   followed by one more character.
+/// - `ESC` followed by a character from space to `/`, which ends with one from `0` to `~`.
+/// - Any other, which takes up a single character after the escape.
 fn strip(text: &str) -> String {
     let mut chars = text.chars();
     let mut clean = String::with_capacity(text.len());
@@ -214,7 +263,9 @@ fn strip(text: &str) -> String {
     clean
 }
 
+/// Prevents a program from staying alive after Forge closes.
 impl Drop for Output {
+    /// Stops the running program, if there is one, and waits for it to end.
     fn drop(&mut self) {
         if let Some(job) = self.job.take() {
             job.stop();
