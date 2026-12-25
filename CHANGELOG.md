@@ -13,3 +13,4 @@
 - `f882bfc` Update close and quit keybind from esc to q
 - `ad622f8` Add horizontal scroll and open in external editor
 - `2e13b7f` Add file name and code search
+- `b572f47` Update E keybind to open code files in VS Code with Notepad fallback
