@@ -39,6 +39,9 @@
 - `61613c7` Update increased max byte size to 2048x2048 per file
 - `5de19a0` Add keybind list popup with K
 - `f328aae` Update program versioning to 1.yy.MM
+- `bdaa898` Add README with overview and setup
+- `cd3d3e1` Add keybinds, runners and editor sections to README
+- `0de793d` Add lessons, structure and license sections to README
 
 ## 1.26.12 - 2026-12-24
 
