@@ -16,7 +16,7 @@ use crossterm::event::{
 type SectionRunner = fn();
 
 pub struct MenuEntry {
-    pub item: MenuItem,
+    pub _item: MenuItem,
     pub label: &'static str,
     pub runner: SectionRunner,
 }
@@ -43,7 +43,7 @@ macro_rules! define_menu {
                 &[
                     $(
                         MenuEntry {
-                            item: Self::$variant,
+                            _item: Self::$variant,
                             label: $label,
                             runner: $runner,
                         }
@@ -157,7 +157,11 @@ impl App {
                         KeyCode::Down => self.next(),
                         KeyCode::Up => self.previous(),
                         KeyCode::Enter => {
-                            
+                            if let Some(index) = self.list_state.selected() {
+                                if let Some(entry) = MenuItem::entries().get(index) {
+                                    (entry.runner)();
+                                }
+                            }
                         }
                         KeyCode::Esc => self.stop(),
                         _ => {}
@@ -170,9 +174,9 @@ impl App {
     }
 
     pub fn next(&mut self) {
-        let len = MenuItem::entries().len();
+        let len: usize = MenuItem::entries().len();
 
-        let next = match self.list_state.selected() {
+        let next: usize = match self.list_state.selected() {
             Some(index) if index + 1 < len => index + 1, 
             _ => 0,
         };
@@ -183,7 +187,7 @@ impl App {
     pub fn previous(&mut self) {
         let len = MenuItem::entries().len();
 
-        let previous = match self.list_state.selected() {
+        let previous: usize = match self.list_state.selected() {
             Some(0) | None => len - 1,
             Some(index) => index - 1,
         };

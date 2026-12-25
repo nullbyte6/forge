@@ -32,7 +32,7 @@ impl Terminal {
         Ok(Self { terminal })
     }
 
-    pub fn restore(&mut self) -> io::Result<()> {
+    pub fn _restore(&mut self) -> io::Result<()> {
         disable_raw_mode()?;
         execute!(
             self.terminal.backend_mut(),
