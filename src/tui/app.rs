@@ -42,7 +42,7 @@ impl App {
             explorer,
             is_running: true,
             terminal,
-            source: Source::new(String::new()),
+            source: Source::new(),
             output: Output::default(),
             focus: Panel::Explorer
         };

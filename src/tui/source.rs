@@ -14,30 +14,45 @@ use ratatui::{
 
 use syntect::{
     easy::HighlightLines,
-    highlighting::FontStyle,
+    highlighting::{FontStyle, Theme},
     parsing::SyntaxSet,
 };
 
 use two_face::theme;
 
-const MAX_BYTES: u64 = 256 * 1024;
+const MAX_BYTES: u64 = 1024 * 1024;
+const MAX_LINE: usize = 2000;
 
 static SYNTAXES: LazyLock<SyntaxSet> = LazyLock::new(SyntaxSet::load_defaults_nonewlines);
+
+static THEME: LazyLock<Theme> = LazyLock::new(|| {
+    theme::extra()
+        .get(theme::EmbeddedThemeName::Github)
+        .clone()
+});
 
 pub struct Source {
     code: String,
     path: Option<String>,
+    highlighter: HighlightLines<'static>,
+    lines: Vec<Line<'static>>,
+    offset: usize,
+    total: usize,
     scroll_x: u16,
-    scroll_y: u16,
-    current_line: u16,
+    scroll_y: usize,
+    current_line: usize,
     reading: bool,
 }
 
 impl Source {
-    pub fn new(code: String) -> Self {
+    pub fn new() -> Self {
         Self {
-            code,
+            code: String::new(),
             path: None,
+            highlighter: HighlightLines::new(SYNTAXES.find_syntax_plain_text(), &THEME),
+            lines: Vec::new(),
+            offset: 0,
+            total: 0,
             scroll_x: 0,
             scroll_y: 0,
             current_line: 0,
@@ -48,6 +63,17 @@ impl Source {
     pub fn load(&mut self, path: &Path) {
         self.code = Self::read(path);
         self.path = Some(path.display().to_string());
+
+        let syntax = path
+            .extension()
+            .and_then(|extension| extension.to_str())
+            .and_then(|extension| SYNTAXES.find_syntax_by_extension(extension))
+            .unwrap_or_else(|| SYNTAXES.find_syntax_plain_text());
+
+        self.highlighter = HighlightLines::new(syntax, &THEME);
+        self.lines.clear();
+        self.offset = 0;
+        self.total = self.code.lines().count();
 
         self.scroll_x = 0;
         self.scroll_y = 0;
@@ -89,47 +115,46 @@ impl Source {
     }
 
     pub fn line_down(&mut self) {
-        let last = self.code.lines().count().saturating_sub(1) as u16;
-        self.current_line = self.current_line.saturating_add(1).min(last);
+        let last = self.total.saturating_sub(1);
+        self.current_line = (self.current_line + 1).min(last);
     }
 
-    fn highlight(&self) -> Result<Vec<Line<'_>>, Box<dyn std::error::Error>> {
-        let syntax = self.path()
-            .and_then(|path| std::path::Path::new(path).extension())
-            .and_then(|extension| extension.to_str())
-            .and_then(|extension| SYNTAXES.find_syntax_by_extension(extension))
-            .unwrap_or_else(|| SYNTAXES.find_syntax_plain_text());
+    fn highlight_until(&mut self, end: usize) {
+        while self.lines.len() < end {
+            let Some(raw) = self.code[self.offset..].split_inclusive('\n').next() else {
+                break;
+            };
 
-        let theme_set = theme::extra();
-        let theme = theme_set.get(theme::EmbeddedThemeName::Github);
+            self.offset += raw.len();
+            let line = raw.trim_end_matches(['\n', '\r']);
 
-        let mut highlighter = HighlightLines::new(syntax, theme);
-        let mut highlighted_lines = Vec::new();
+            let number = Span::styled(
+                format!("{:>4} ", self.lines.len() + 1),
+                Style::default().fg(Color::DarkGray),
+            );
+            let mut spans = vec![number];
 
-        for (index, line) in self.code.lines().enumerate() {
-            let fragments = highlighter.highlight_line(line, &SYNTAXES)?;
+            let fragments = if line.len() <= MAX_LINE {
+                self.highlighter.highlight_line(line, &SYNTAXES).ok()
+            } else {
+                None
+            };
 
-            let mut spans = Vec::new();
-            let number_style = Style::default()
-                .fg(Color::DarkGray);
-
-            spans.push(Span::styled(
-                format!("{:>4} ", index + 1),
-                number_style,
-            ));
-
-            for (style, content) in fragments {
-                spans.push(Span::styled(content, Self::transform_style(style)));
+            match fragments {
+                Some(fragments) => {
+                    for (style, content) in fragments {
+                        spans.push(Span::styled(content.to_owned(), Self::transform_style(style)));
+                    }
+                }
+                None => spans.push(Span::raw(line.chars().take(MAX_LINE).collect::<String>())),
             }
 
-            highlighted_lines.push(Line::from(spans));
+            self.lines.push(Line::from(spans));
         }
-
-        Ok(highlighted_lines)
     }
 
     pub fn render(&mut self, area: Rect, buf: &mut ratatui::buffer::Buffer, border: Style) {
-        let height = area.height.saturating_sub(4);
+        let height = usize::from(area.height.saturating_sub(4));
 
         if self.current_line < self.scroll_y {
             self.scroll_y = self.current_line;
@@ -137,36 +162,32 @@ impl Source {
             self.scroll_y = self.current_line - height + 1;
         }
 
-        let lines = match self.highlight() {
-            Ok(lines) => lines,
-            Err(error) => {
-                eprintln!("Syntax highlighting error: {error}");
-                return;
-            }
-        };
+        self.highlight_until(self.scroll_y + height);
+
+        let end = (self.scroll_y + height).min(self.lines.len());
+        let visible = self.lines[self.scroll_y.min(end)..end].to_vec();
 
         let title = self.path()
-            .and_then(|path| std::path::Path::new(path).file_name())
+            .and_then(|path| Path::new(path).file_name())
             .and_then(|name| name.to_str())
             .unwrap_or("No file loaded");
 
         let hint = if self.reading { "[reading, Esc to leave] " } else { "" };
 
-        Paragraph::new(lines)
+        Paragraph::new(visible)
             .block(
                 Block::bordered()
                     .title(format!(" SOURCE - {title} {hint}"))
                     .border_style(border)
                     .padding(Padding::new(1, 1, 1, 1)),
             )
-            .scroll((self.scroll_y, self.scroll_x))
+            .scroll((0, self.scroll_x))
             .render(area, buf);
 
         if self.reading && height > 0 {
-            // Spans everything between the side borders, padding included.
             let bar = Rect::new(
                 area.x + 1,
-                area.y + 2 + (self.current_line - self.scroll_y),
+                area.y + 2 + (self.current_line - self.scroll_y) as u16,
                 area.width.saturating_sub(2),
                 1,
             );
