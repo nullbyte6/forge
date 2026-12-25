@@ -50,6 +50,17 @@ impl Terminal {
         self.terminal.draw(render_callback)?;
         Ok(())
     }
+
+    pub fn suspend<T>(&mut self, action: impl FnOnce() -> T) -> io::Result<T> {
+        self._restore()?;
+        let result = action();
+
+        enable_raw_mode()?;
+        execute!(self.terminal.backend_mut(), EnterAlternateScreen)?;
+        self.terminal.clear()?;
+
+        Ok(result)
+    }
 }
 
 impl Drop for Terminal {

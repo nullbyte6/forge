@@ -22,6 +22,7 @@ use two_face::{syntax, theme};
 
 const MAX_BYTES: u64 = 1024 * 1024;
 const MAX_LINE: usize = 2000;
+const SCROLL_STEP: u16 = 8;
 
 static SYNTAXES: LazyLock<SyntaxSet> = LazyLock::new(syntax::extra_no_newlines);
 
@@ -119,6 +120,14 @@ impl Source {
     pub fn line_down(&mut self) {
         let last = self.total.saturating_sub(1);
         self.current_line = (self.current_line + 1).min(last);
+    }
+
+    pub fn scroll_left(&mut self) {
+        self.scroll_x = self.scroll_x.saturating_sub(SCROLL_STEP);
+    }
+
+    pub fn scroll_right(&mut self) {
+        self.scroll_x = self.scroll_x.saturating_add(SCROLL_STEP).min(MAX_LINE as u16);
     }
 
     fn highlight_until(&mut self, end: usize) {

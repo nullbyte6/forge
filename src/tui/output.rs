@@ -48,6 +48,13 @@ impl Output {
         self.log = message.into_bytes();
     }
 
+    pub fn message(&mut self, title: &str, text: String) {
+        if self.job.is_none() {
+            self.title = title.to_owned();
+            self.log = text.into_bytes();
+        }
+    }
+
     pub fn is_confirming(&self) -> bool {
         self.confirming.is_some()
     }

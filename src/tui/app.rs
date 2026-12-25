@@ -4,6 +4,7 @@ use ratatui::{layout::{Constraint, Direction, Layout, Rect}, style::{Color, Styl
 use time::OffsetDateTime;
 use time::macros::format_description;
 
+use crate::tui::editor;
 use crate::tui::explorer::Explorer;
 use crate::tui::output::Output;
 use crate::tui::source::Source;
@@ -14,7 +15,9 @@ use crossterm::event::{
     self,
     Event,
     KeyCode,
-    KeyEventKind
+    KeyEvent,
+    KeyEventKind,
+    KeyModifiers
 };
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -98,7 +101,7 @@ impl App {
                         continue;
                     }
 
-                    self.handle_key(key.code);
+                    self.handle_key(key);
                 }
             }
         }
@@ -106,7 +109,10 @@ impl App {
         Ok(())
     }
 
-    fn handle_key(&mut self, code: KeyCode) {
+    fn handle_key(&mut self, key: KeyEvent) {
+        let code = key.code;
+        let shift = key.modifiers.contains(KeyModifiers::SHIFT);
+
         if self.output.is_confirming() {
             match code {
                 KeyCode::Enter => return self.output.confirm(),
@@ -116,6 +122,9 @@ impl App {
         }
 
         match (self.focus, code) {
+            (Panel::Source, KeyCode::Left) if shift => self.source.scroll_left(),
+            (Panel::Source, KeyCode::Right) if shift => self.source.scroll_right(),
+            (_, KeyCode::Char('e')) => self.edit(),
             (_, KeyCode::Left) => self.move_focus(2),
             (_, KeyCode::Right) => self.move_focus(1),
             (_, KeyCode::Char('q' | 'Q')) if self.source.is_reading() => self.source.set_reading(false),
@@ -148,6 +157,24 @@ impl App {
             (Panel::Source, KeyCode::Up) if self.source.is_reading() => self.source.line_up(),
             _ => {}
         }
+    }
+
+    fn edit(&mut self) {
+        let Some(path) = self.explorer.selected_file() else {
+            return;
+        };
+
+        let error = match self.terminal.suspend(|| editor::open(path)) {
+            Ok(Ok(status)) if status.success() => None,
+            Ok(Ok(status)) => Some(format!("[error] editor ended with {status}")),
+            Ok(Err(error)) | Err(error) => Some(format!("[error] could not open editor: {error}")),
+        };
+
+        if let Some(error) = error {
+            self.output.message("editor", error);
+        }
+
+        self.preview();
     }
 
     fn move_focus(&mut self, steps: usize) {
