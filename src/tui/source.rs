@@ -1,4 +1,9 @@
-use std::{fs::read_to_string, path::Path, sync::LazyLock};
+use std::{
+    fs::{metadata, read_to_string},
+    io::ErrorKind,
+    path::Path,
+    sync::LazyLock,
+};
 
 use ratatui::{
     layout::Rect,
@@ -14,6 +19,8 @@ use syntect::{
 };
 
 use two_face::theme;
+
+const MAX_BYTES: u64 = 256 * 1024;
 
 static SYNTAXES: LazyLock<SyntaxSet> = LazyLock::new(SyntaxSet::load_defaults_nonewlines);
 
@@ -39,12 +46,30 @@ impl Source {
     }
 
     pub fn load(&mut self, path: &Path) {
-        self.code = read_to_string(path).unwrap_or_else(|error| format!("[error] {error}"));
+        self.code = Self::read(path);
         self.path = Some(path.display().to_string());
 
         self.scroll_x = 0;
         self.scroll_y = 0;
         self.current_line = 0;
+    }
+
+    fn read(path: &Path) -> String {
+        match metadata(path) {
+            Ok(data) if !data.is_file() => return "[not a regular file]".to_owned(),
+            Ok(data) if data.len() > MAX_BYTES => {
+                return format!("[file too large to preview: {} KB]", data.len() / 1024);
+            }
+            Err(error) => return format!("[error] {error}"),
+            Ok(_) => {}
+        }
+
+        match read_to_string(path) {
+            Ok(code) if code.contains('\0') => "[binary file]".to_owned(),
+            Ok(code) => code.replace('\t', "    "),
+            Err(error) if error.kind() == ErrorKind::InvalidData => "[binary file]".to_owned(),
+            Err(error) => format!("[error] {error}"),
+        }
     }
 
     pub fn path(&self) -> Option<&str> {
