@@ -1,5 +1,17 @@
+//! Original text menu of Forge, kept for reference. The TUI replaced it, so nothing calls it
+//! anymore.
+
 use std::io::{stdin, stdout, Write};
 
+/// Prints the list of lessons, reads a number from standard input and runs the matching lesson.
+///
+/// The menu is shown again after each lesson and after any invalid input. The loop ends when
+/// `choice` equals the number of entries, so the last lesson, Generic Traits, also closes the menu
+/// once it finishes.
+///
+/// # Panics
+///
+/// Panics if standard input cannot be read.
 pub fn _run() {
     println!("Forge, Learning Rust from Scratch");
 

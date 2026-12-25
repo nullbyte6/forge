@@ -1,10 +1,22 @@
+//! Lesson 1: variables, arrays, `while` loops and reading input from the keyboard.
+
 use std::io::{stdin, stdout, Write};
 
+/// Prints the lesson title and starts the example menu.
 pub fn run() {
     println!("\nForge - Introduction");
     menu_loop();
 }
 
+/// Shows a three option menu until the user picks the last one, "Exit".
+///
+/// The input is parsed as a `usize`, so letters and negative numbers are rejected by `parse`, while
+/// numbers outside the menu are rejected by the range check. Options are shown from 1 but the array
+/// is indexed from 0, hence `choice - 1`.
+///
+/// # Panics
+///
+/// Panics if standard input cannot be read.
 fn menu_loop() {
     let menu: [&str; 3] = ["Play", "Options", "Exit"];
     let mut choice: usize = 0;

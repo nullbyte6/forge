@@ -1,5 +1,8 @@
+//! Lesson 6: enums whose variants carry data, and `match` to take that data out.
+
 use crate::boots::enums::{Direction::{*}};
 
+/// Moves the player once in every direction and sends one message of each kind.
 pub fn run() {
     for dir in Direction::values() {
         println!("{}", move_player(dir));
@@ -11,6 +14,8 @@ pub fn run() {
     send(Message::ChangeColor(255, 128, 0));
 }
 
+/// Describes a movement. Each arm binds the distance stored in the variant, and the compiler checks
+/// that no direction is missing.
 fn move_player(dir: Direction) -> String {
     match dir {
         Direction::North(distance) => {
@@ -28,6 +33,8 @@ fn move_player(dir: Direction) -> String {
     }
 }
 
+/// Prints the action that matches the message, destructuring each kind of variant: unit,
+/// struct-like and tuple-like.
 fn send(message: Message) {
     match message {
         Message::Quit => {
@@ -48,24 +55,38 @@ fn send(message: Message) {
     }
 }
 
+/// A cardinal direction together with the distance to travel, in metres.
 #[derive(Debug)]
 enum Direction {
+    /// Distance to the north.
     North(u32),
+    /// Distance to the east.
     East(u32),
+    /// Distance to the south.
     South(u32),
+    /// Distance to the west.
     West(u32)
 }
 
+/// Helpers of `Direction`.
 impl Direction {
+    /// Returns the four directions, each with a distance of 15. Rust has no built-in way to list
+    /// the variants of an enum, so they are written by hand. The glob import at the top of the file
+    /// allows naming them without the `Direction::` prefix.
     fn values() -> [Direction; 4] {
         [North(15), East(15), South(15), West(15)]
     }
 }
 
+/// A message for the game. Each variant can hold different data.
 #[derive(Debug)]
 enum Message {
+    /// Ends the game. Carries no data.
     Quit,
+    /// Moves to a position, with named fields.
     Move { x: i32, y: i32 },
+    /// Prints the given text.
     Write(String),
+    /// Changes the colour to the given red, green and blue values.
     ChangeColor(u8, u8, u8),
 }

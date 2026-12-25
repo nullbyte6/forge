@@ -1,5 +1,8 @@
+//! Lesson 2: `loop` as an expression, nested loops, `break`, `continue` and loop labels.
+
 use std::{io::{Write, stdin, stdout}};
 
+/// Prints a title and runs the three loop examples in order.
 pub fn run() {
     println!("\nForge - Introduction");
     menu_loop();
@@ -7,6 +10,14 @@ pub fn run() {
     label_loops();
 }
 
+/// Asks for a menu option until a valid one is typed, then prints it.
+///
+/// Shows that `loop` is an expression: `break menu[value - 1]` ends the loop and hands the chosen
+/// text to `result`.
+///
+/// # Panics
+///
+/// Panics if standard input cannot be read.
 fn menu_loop() {
     let menu: [&str; 3] = ["Play", "Options", "Exit"];
 
@@ -39,6 +50,10 @@ fn menu_loop() {
     println!("Selected: {result}");
 }
 
+/// Prints pairs of coordinates from a 5 by 5 grid, skipping some of them.
+///
+/// `continue` skips only the current pair when both numbers are equal. `break` leaves only the
+/// inner loop when they add up to 6, so the outer loop moves on to the next `x`.
 fn nested_loops() {
     for x in 0..5 {
         for y in 0..5 {
@@ -55,6 +70,10 @@ fn nested_loops() {
     }
 }
 
+/// Shows how a label lets an inner loop end an outer one.
+///
+/// `break 'rows` stops both loops the first time `y` reaches 3, so only the first three columns of
+/// row 0 are printed.
 fn label_loops() {
     'rows: for x in 0..5 {
         for y in 0..5 {
