@@ -165,8 +165,13 @@ impl Source {
     }
 
     fn transform(color: syntect::highlighting::Color) -> Color {
+        let max = color.r.max(color.g).max(color.b);
+        let min = color.r.min(color.g).min(color.b);
+        let offset = 255u8.saturating_sub(max).saturating_sub(min);
+
         let brighten = |value: u8| -> u8 {
-            (value as f32 * 1.25).min(255.0) as u8
+            let value = value.saturating_add(offset);
+            value + ((255 - value) as f32 * 0.2) as u8
         };
 
         Color::Rgb(
