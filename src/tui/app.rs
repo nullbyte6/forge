@@ -99,7 +99,7 @@ impl App {
                 let area: Rect = frame.area();
                 let now: OffsetDateTime = OffsetDateTime::now_local().unwrap();
                 let format = format_description!(
-                    "[year repr:last_two].[month]"
+                    "1.[year repr:last_two].[month]"
                 );
                 let version: String = now.format(&format).unwrap();
 
