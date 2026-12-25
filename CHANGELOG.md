@@ -2,8 +2,21 @@
 
 ## 26.12 - 2026-12-25
 
+- `0ed1cda` Added syntect dependency to Cargo
+- `661165d` Added source.rs with source code block
+- `6515a14` Added finally interaction upon enter
+- `1426391` Update working on the syntax highlighting of the shown source code
+- `84854f0` Update finished working on the source.rs Source struct and methods
+- `c6f3a32` Added working file contents display
+- `d1fa304` Added the logic for automatic file preview selection
+- `ab20cc6` Fix executable not resolving paths
+- `1b8e7dd` Update both source and app files, to hide warnings
+- `0fbd80d` Added new GitHub theme, updated source code to work with syntax highlighting!
+- `0737735` Update the current theme to a more vibrant one
+- `cff3328` Added AGENTS.md with some* claude assistance
 - `072e2c2` Add output panel that runs the selected lesson and logs it
 - `9d0875b` Add left/right panel focus and line by line source reading
+- `2a53298` Removed comments left by Claude
 - `a7b916b` Update syntax highlighting colors to be brighter
 - `3729aab` Add file explorer in place of the fixed lesson menu
 - `08f2eac` Fix preview of binary, oversized and tab indented files
@@ -13,6 +26,8 @@
 - `f882bfc` Update close and quit keybind from esc to q
 - `ad622f8` Add horizontal scroll and open in external editor
 - `2e13b7f` Add file name and code search
+- `4b336ed` Added type to declared var
+- `5c17ed8` Update code formatting for better readability
 - `b572f47` Update E keybind to open code files in VS Code with Notepad fallback
 
 ## 26.12 - 2026-12-24
