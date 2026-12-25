@@ -1,45 +1,148 @@
 use std::fs::read_to_string;
-use std::str::Lines;
-use syntect::easy::HighlightLines;
-use syntect::highlighting::{Style, Theme, ThemeSet};
-use syntect::parsing::{SyntaxReference, SyntaxSet};
 
-pub struct Source { 
-    code: String
+use ratatui::{
+    style::{Color, Modifier, Style},
+    text::{Line, Span},
+    widgets::{Block, Padding, Paragraph, Widget},
+};
+
+use syntect::{
+    easy::HighlightLines,
+    highlighting::{FontStyle, ThemeSet},
+    parsing::SyntaxSet,
+};
+
+pub struct Source {
+    code: String,
+    scroll_x: u16,
+    scroll_y: u16,
+    current_line: u16,
 }
 
 impl Source {
     pub fn new(code: String) -> Self {
-        Self { code }
+        Self {
+            code,
+            scroll_x: 0,
+            scroll_y: 0,
+            current_line: 0,
+        }
     }
-    
+
     pub fn load(&mut self, path: &str) -> Result<(), Box<dyn std::error::Error>> {
         self.code = read_to_string(path)?;
+        self.scroll_x = 0;
+        self.scroll_y = 0;
+        self.current_line = 0;
+
         Ok(())
     }
 
-    fn highlight(&self) -> std::result::Result<Vec<Vec<(Style, &str)>>, Box<dyn std::error::Error>> {
-        let syntax_set: SyntaxSet = SyntaxSet::load_defaults_nonewlines();
-        let syntax: &SyntaxReference = syntax_set
+    pub fn scroll_up(&mut self) {
+        self.scroll_y = self.scroll_y.saturating_sub(1);
+    }
+
+    pub fn scroll_down(&mut self) {
+        self.scroll_y = self.scroll_y.saturating_add(1);
+    }
+
+    pub fn scroll_left(&mut self) {
+        self.scroll_x = self.scroll_x.saturating_sub(1);
+    }
+
+    pub fn scroll_right(&mut self) {
+        self.scroll_x = self.scroll_x.saturating_add(1);
+    }
+
+    pub fn set_current_line(&mut self, line: u16) {
+        self.current_line = line;
+    }
+
+    fn highlight(&self) -> Result<Vec<Line<'_>>, Box<dyn std::error::Error>> {
+        let syntax_set = SyntaxSet::load_defaults_nonewlines();
+        let syntax = syntax_set
             .find_syntax_by_extension("rs")
             .expect("Rust syntax is available");
 
-        let theme: ThemeSet = ThemeSet::load_defaults();
-        let default: &Theme = theme
+        let theme_set = ThemeSet::load_defaults();
+        let theme = theme_set
             .themes
             .get("base16-ocean.dark")
             .expect("default theme is available");
 
-        let mut h: HighlightLines<'_> = HighlightLines::new(syntax, default);
+        let mut highlighter = HighlightLines::new(syntax, theme);
+        let mut highlighted_lines = Vec::new();
 
-        let lines: Lines<'_> = self.code.lines();
-        let mut hlines: Vec<Vec<(Style, &str)>> = Vec::new();
+        for (index, line) in self.code.lines().enumerate() {
+            let fragments = highlighter.highlight_line(line, &syntax_set)?;
 
-        for line in lines {
-            let l: Vec<(Style, &str)> = h.highlight_line(line, &syntax_set)?;
-            hlines.push(l);
+            let mut spans = Vec::new();
+            let number_style = Style::default()
+                .fg(Color::DarkGray);
+
+            spans.push(Span::styled(
+                format!("{:>4} ", index + 1),
+                number_style,
+            ));
+
+            for (style, content) in fragments {
+                let mut ratatui_style = Self::transform_style(style);
+
+                if index == self.current_line as usize {
+                    ratatui_style = ratatui_style.bg(Color::DarkGray);
+                }
+
+                spans.push(Span::styled(content, ratatui_style));
+            }
+
+            highlighted_lines.push(Line::from(spans));
         }
 
-        Ok(hlines)
+        Ok(highlighted_lines)
+    }
+
+    pub fn render(&self, area: ratatui::layout::Rect, buf: &mut ratatui::buffer::Buffer) {
+        let lines = match self.highlight() {
+            Ok(lines) => lines,
+            Err(_) => return,
+        };
+
+        Paragraph::new(lines)
+            .block(
+                Block::bordered()
+                    .title(" SOURCE ")
+                    .padding(Padding::new(1, 1, 1, 1)),
+            )
+            .scroll((self.scroll_y, self.scroll_x))
+            .render(area, buf);
+    }
+
+    fn transform(color: syntect::highlighting::Color) -> Color {
+        Color::Rgb(color.r, color.g, color.b)
+    }
+
+    fn transform_font_style(font_style: FontStyle) -> Modifier {
+        let mut modifier = Modifier::empty();
+
+        if font_style.contains(FontStyle::BOLD) {
+            modifier |= Modifier::BOLD;
+        }
+
+        if font_style.contains(FontStyle::ITALIC) {
+            modifier |= Modifier::ITALIC;
+        }
+
+        if font_style.contains(FontStyle::UNDERLINE) {
+            modifier |= Modifier::UNDERLINED;
+        }
+
+        modifier
+    }
+
+    fn transform_style(style: syntect::highlighting::Style) -> Style {
+        Style::default()
+            .fg(Self::transform(style.foreground))
+            .bg(Self::transform(style.background))
+            .add_modifier(Self::transform_font_style(style.font_style))
     }
 }
