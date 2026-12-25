@@ -27,7 +27,7 @@ pub struct Output {
 }
 
 impl Output {
-    pub fn run(&mut self, path: &str) {
+    pub fn run(&mut self, path: &Path) {
         if self.pending.is_some() {
             return;
         }
@@ -35,7 +35,7 @@ impl Output {
         let (sender, receiver) = mpsc::channel();
         let path = path.to_owned();
 
-        self.title = Path::new(&path)
+        self.title = path
             .file_name()
             .map(|name| name.to_string_lossy().into_owned())
             .unwrap_or_default();
@@ -43,7 +43,7 @@ impl Output {
         self.pending = Some(receiver);
 
         thread::spawn(move || {
-            let log = execute(Path::new(&path)).unwrap_or_else(|error| format!("[error] {error}"));
+            let log = execute(&path).unwrap_or_else(|error| format!("[error] {error}"));
             let _ = sender.send(log);
         });
     }
@@ -145,7 +145,16 @@ fn build_and_run(path: &Path, binary: &Path) -> std::io::Result<String> {
 }
 
 fn name(part: Option<&std::ffi::OsStr>) -> String {
-    part.map(|part| part.to_string_lossy().into_owned()).unwrap_or_default()
+    let name: String = part
+        .map(|part| part.to_string_lossy().into_owned())
+        .unwrap_or_default()
+        .replace(|c: char| !c.is_alphanumeric() && c != '_', "_");
+
+    if name.starts_with(|c: char| c.is_alphabetic() || c == '_') {
+        name
+    } else {
+        format!("_{name}")
+    }
 }
 
 fn capture(mut child: Child) -> std::io::Result<String> {

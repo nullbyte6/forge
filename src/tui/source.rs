@@ -1,4 +1,4 @@
-use std::{fs::read_to_string, sync::LazyLock};
+use std::{fs::read_to_string, path::Path, sync::LazyLock};
 
 use ratatui::{
     layout::Rect,
@@ -38,18 +38,13 @@ impl Source {
         }
     }
 
-    pub fn load(&mut self, path: &str) -> Result<(), Box<dyn std::error::Error>> {
-        let updated_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join(path);
-
-        self.code = read_to_string(&updated_path)?;
-        self.path = Some(updated_path.display().to_string());
+    pub fn load(&mut self, path: &Path) {
+        self.code = read_to_string(path).unwrap_or_else(|error| format!("[error] {error}"));
+        self.path = Some(path.display().to_string());
 
         self.scroll_x = 0;
         self.scroll_y = 0;
         self.current_line = 0;
-
-        Ok(())
     }
 
     pub fn path(&self) -> Option<&str> {
