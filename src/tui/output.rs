@@ -1,6 +1,3 @@
-//! OUTPUT panel: runs a source file in the background and shows its log.
-//! It takes no input; it only displays what the last run printed.
-
 use std::{
     fs,
     io::{Read, Write},
@@ -19,21 +16,17 @@ use ratatui::{
     widgets::{Block, Padding, Paragraph, Widget},
 };
 
-/// Longest a program may run before it is killed.
 const TIMEOUT: Duration = Duration::from_secs(3);
-/// Most bytes kept from each of stdout and stderr.
 const LIMIT: u64 = 16 * 1024;
 
 #[derive(Default)]
 pub struct Output {
     title: String,
     log: String,
-    /// Set while a run is in progress.
     pending: Option<Receiver<String>>,
 }
 
 impl Output {
-    /// Starts running `path` on a worker thread. Ignored while a run is in progress.
     pub fn run(&mut self, path: &str) {
         if self.pending.is_some() {
             return;
@@ -55,7 +48,6 @@ impl Output {
         });
     }
 
-    /// Picks up the log once the worker has finished.
     pub fn poll(&mut self) {
         if let Some(log) = self.pending.as_ref().and_then(|receiver| receiver.try_recv().ok()) {
             self.log = log;
@@ -63,7 +55,6 @@ impl Output {
         }
     }
 
-    /// Draws the panel, wrapping long lines and keeping the end of the log visible.
     pub fn render(&self, area: Rect, buf: &mut Buffer, border: Style) {
         let title = if self.title.is_empty() {
             " OUTPUT ".to_owned()
@@ -100,7 +91,6 @@ impl Output {
     }
 }
 
-/// Picks how to run a file from its extension. New languages are added here.
 fn execute(path: &Path) -> std::io::Result<String> {
     match path.extension().and_then(|extension| extension.to_str()) {
         Some("rs") => execute_rust(path),
@@ -108,8 +98,6 @@ fn execute(path: &Path) -> std::io::Result<String> {
     }
 }
 
-/// Compiles a lesson module (a file exposing `pub fn run()`) and runs it.
-/// The wrapper `main` is piped to rustc; the binary lives in a temp directory.
 fn execute_rust(path: &Path) -> std::io::Result<String> {
     let dir = std::env::temp_dir().join(format!("forge-run-{}", std::process::id()));
     fs::create_dir_all(&dir)?;
@@ -121,8 +109,6 @@ fn execute_rust(path: &Path) -> std::io::Result<String> {
 }
 
 fn build_and_run(path: &Path, binary: &Path) -> std::io::Result<String> {
-    // Lessons may refer to themselves as `crate::<folder>::<file>`, so the
-    // wrapper declares the module under that same path.
     let folder = name(path.parent().and_then(Path::file_name));
     let file = name(path.file_stem());
     let wrapper = format!(
@@ -139,7 +125,6 @@ fn build_and_run(path: &Path, binary: &Path) -> std::io::Result<String> {
         .stderr(Stdio::piped())
         .spawn()?;
 
-    // Dropping the handle after writing closes stdin so rustc starts compiling.
     if let Some(mut stdin) = compiler.stdin.take() {
         stdin.write_all(wrapper.as_bytes())?;
     }
@@ -159,13 +144,10 @@ fn build_and_run(path: &Path, binary: &Path) -> std::io::Result<String> {
     capture(child)
 }
 
-/// A path component as text, used to name modules.
 fn name(part: Option<&std::ffi::OsStr>) -> String {
     part.map(|part| part.to_string_lossy().into_owned()).unwrap_or_default()
 }
 
-/// Collects a program's output. Its stdin stays open and empty, so a program
-/// that asks for input blocks (showing its prompt once) until the timeout.
 fn capture(mut child: Child) -> std::io::Result<String> {
     let stdout = child.stdout.take().map(drain);
     let stderr = child.stderr.take().map(drain);
@@ -202,7 +184,6 @@ fn capture(mut child: Child) -> std::io::Result<String> {
     Ok(log)
 }
 
-/// Reads a pipe on its own thread, up to `LIMIT` bytes.
 fn drain(pipe: impl Read + Send + 'static) -> thread::JoinHandle<String> {
     thread::spawn(move || {
         let mut bytes = Vec::new();

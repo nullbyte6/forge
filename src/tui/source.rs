@@ -1,6 +1,3 @@
-//! SOURCE panel: syntax highlighted view of the selected file, with a
-//! reading mode that moves a full width bar line by line.
-
 use std::{fs::read_to_string, sync::LazyLock};
 
 use ratatui::{
@@ -18,7 +15,6 @@ use syntect::{
 
 use two_face::theme;
 
-/// Loaded once: the panel is redrawn on every key press.
 static SYNTAXES: LazyLock<SyntaxSet> = LazyLock::new(SyntaxSet::load_defaults_nonewlines);
 
 pub struct Source {
@@ -27,7 +23,6 @@ pub struct Source {
     scroll_x: u16,
     scroll_y: u16,
     current_line: u16,
-    /// True while the user is inside the panel reading line by line.
     reading: bool,
 }
 
@@ -86,7 +81,7 @@ impl Source {
             .unwrap_or_else(|| SYNTAXES.find_syntax_plain_text());
 
         let theme_set = theme::extra();
-        let theme = theme_set.get(theme::EmbeddedThemeName::Dracula);
+        let theme = theme_set.get(theme::EmbeddedThemeName::Github);
 
         let mut highlighter = HighlightLines::new(syntax, theme);
         let mut highlighted_lines = Vec::new();
@@ -114,10 +109,8 @@ impl Source {
     }
 
     pub fn render(&mut self, area: Rect, buf: &mut ratatui::buffer::Buffer, border: Style) {
-        // Border plus padding take two rows at the top and two at the bottom.
         let height = area.height.saturating_sub(4);
 
-        // Scroll just enough to keep the current line visible.
         if self.current_line < self.scroll_y {
             self.scroll_y = self.current_line;
         } else if height > 0 && self.current_line - self.scroll_y >= height {
@@ -172,7 +165,15 @@ impl Source {
     }
 
     fn transform(color: syntect::highlighting::Color) -> Color {
-        Color::Rgb(color.r, color.g, color.b)
+        let brighten = |value: u8| -> u8 {
+            (value as f32 * 1.25).min(255.0) as u8
+        };
+
+        Color::Rgb(
+            brighten(color.r),
+            brighten(color.g),
+            brighten(color.b),
+        )
     }
 
     fn transform_font_style(font_style: FontStyle) -> Modifier {
