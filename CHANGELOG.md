@@ -45,6 +45,8 @@
 - `9b2f27a` Add doc comments to the lessons and text menu
 - `5210864` Add doc comments to the app, panels and popups
 - `006fb57` Add doc comments to the runner, search and editor
+- `3ea4ffa` Fix endless menus when the input is closed and control flow title
+- `00a838c` Fix player2 label in the structs lesson
 
 ## 1.26.12 - 2026-12-24
 
