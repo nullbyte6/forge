@@ -18,12 +18,12 @@ use syntect::{
     parsing::SyntaxSet,
 };
 
-use two_face::theme;
+use two_face::{syntax, theme};
 
 const MAX_BYTES: u64 = 1024 * 1024;
 const MAX_LINE: usize = 2000;
 
-static SYNTAXES: LazyLock<SyntaxSet> = LazyLock::new(SyntaxSet::load_defaults_nonewlines);
+static SYNTAXES: LazyLock<SyntaxSet> = LazyLock::new(syntax::extra_no_newlines);
 
 static THEME: LazyLock<Theme> = LazyLock::new(|| {
     theme::extra()
@@ -64,10 +64,12 @@ impl Source {
         self.code = Self::read(path);
         self.path = Some(path.display().to_string());
 
-        let syntax = path
-            .extension()
-            .and_then(|extension| extension.to_str())
-            .and_then(|extension| SYNTAXES.find_syntax_by_extension(extension))
+        let syntax = [path.file_name(), path.extension()]
+            .into_iter()
+            .flatten()
+            .filter_map(|part| part.to_str())
+            .find_map(|part| SYNTAXES.find_syntax_by_extension(part))
+            .or_else(|| SYNTAXES.find_syntax_by_first_line(self.code.lines().next()?))
             .unwrap_or_else(|| SYNTAXES.find_syntax_plain_text());
 
         self.highlighter = HighlightLines::new(syntax, &THEME);
