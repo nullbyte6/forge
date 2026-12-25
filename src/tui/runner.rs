@@ -73,7 +73,13 @@ pub fn plan(path: &Path) -> Result<Plan, String> {
         "cpp" | "cc" | "cxx" => Ok(cpp(path, dir)),
         "rs" if is_lesson(path) => Ok(lesson(path, dir)),
         _ => match manifest_dir {
-            Some(root) if extension == "rs" || path.ends_with("Cargo.toml") => Ok(cargo(root)),
+            Some(root) if extension == "rs" || path.ends_with("Cargo.toml") => {
+                if is_forge(root) {
+                    Err("Forge cannot run itself from inside Forge".to_owned())
+                } else {
+                    Ok(cargo(root))
+                }
+            }
             _ => Err("No runner for this file type".to_owned()),
         },
     }
@@ -153,6 +159,13 @@ fn cargo(root: &Path) -> Plan {
         }],
         temp: None,
     }
+}
+
+fn is_forge(root: &Path) -> bool {
+    matches!(
+        (fs::canonicalize(root), fs::canonicalize(env!("CARGO_MANIFEST_DIR"))),
+        (Ok(root), Ok(own)) if root == own
+    )
 }
 
 fn is_lesson(path: &Path) -> bool {

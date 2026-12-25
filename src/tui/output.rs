@@ -155,7 +155,7 @@ impl Output {
 
         let inner = block.inner(area);
         let width = usize::from(inner.width.max(1));
-        let mut log = String::from_utf8_lossy(&self.log).into_owned();
+        let mut log = strip(&String::from_utf8_lossy(&self.log));
 
         if typing {
             log.push_str(&self.typed);
@@ -183,6 +183,35 @@ impl Output {
             .block(block)
             .render(area, buf);
     }
+}
+
+fn strip(text: &str) -> String {
+    let mut chars = text.chars();
+    let mut clean = String::with_capacity(text.len());
+
+    while let Some(c) = chars.next() {
+        match c {
+            '\x1b' => match chars.next() {
+                Some('[') => {
+                    chars.find(|c| matches!(c, '@'..='~'));
+                }
+                Some(']') => {
+                    if chars.find(|c| matches!(c, '\x07' | '\x1b')) == Some('\x1b') {
+                        chars.next();
+                    }
+                }
+                Some(' '..='/') => {
+                    chars.find(|c| matches!(c, '0'..='~'));
+                }
+                _ => {}
+            },
+            '\n' | '\t' => clean.push(c),
+            c if c.is_control() => {}
+            c => clean.push(c),
+        }
+    }
+
+    clean
 }
 
 impl Drop for Output {

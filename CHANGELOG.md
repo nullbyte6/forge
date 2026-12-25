@@ -33,7 +33,8 @@
 - `b5f0685` Add file delete and rename with D and Shift+R keybinds
 - `997ad98` Add auto refresh for external file changes
 - `03f45e8` Add error handling and generic traits lessons, and interactive program input in the output panel
-- Add C++ and Java runners
+- `07354e2` Add C++ and Java runners
+- Fix Forge running itself and raw control codes in the output panel
 
 ## 26.12 - 2026-12-24
 
