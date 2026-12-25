@@ -7,3 +7,4 @@ pub mod runner;
 pub mod editor;
 pub mod search;
 pub mod prompt;
+pub mod help;

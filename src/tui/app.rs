@@ -6,6 +6,7 @@ use time::macros::format_description;
 
 use crate::tui::editor;
 use crate::tui::explorer::Explorer;
+use crate::tui::help::Help;
 use crate::tui::output::Output;
 use crate::tui::prompt::{Change, Prompt, Reply};
 use crate::tui::search::{Kind, Search};
@@ -39,6 +40,7 @@ pub struct App {
     output: Output,
     search: Option<Search>,
     prompt: Option<Prompt>,
+    help: Option<Help>,
     focus: Panel
 }
 
@@ -55,6 +57,7 @@ impl App {
             output: Output::default(),
             search: None,
             prompt: None,
+            help: None,
             focus: Panel::Explorer
         };
 
@@ -84,6 +87,7 @@ impl App {
             let source = &mut self.source;
             let output = &self.output;
             let prompt = &self.prompt;
+            let help = &mut self.help;
             let border = |panel: Panel| {
                 if panel == focus {
                     Style::default().fg(Color::LightGreen).bold()
@@ -124,6 +128,10 @@ impl App {
                 if let Some(prompt) = prompt {
                     prompt.render(area, frame.buffer_mut());
                 }
+
+                if let Some(help) = help {
+                    help.render(area, frame.buffer_mut());
+                }
             })?;
 
             if event::poll(Duration::from_millis(250))? {
@@ -143,6 +151,14 @@ impl App {
     fn handle_key(&mut self, key: KeyEvent) {
         let code = key.code;
         let shift = key.modifiers.contains(KeyModifiers::SHIFT);
+
+        if let Some(help) = &mut self.help {
+            if !help.handle(code) {
+                self.help = None;
+            }
+
+            return;
+        }
 
         if self.prompt.is_some() {
             return self.handle_prompt_key(key);
@@ -165,6 +181,7 @@ impl App {
         }
 
         match (self.focus, code) {
+            (_, KeyCode::Char('k' | 'K')) => self.help = Some(Help::default()),
             (_, KeyCode::Char('f')) => self.open_search(Kind::Files),
             (_, KeyCode::Char('/')) => self.open_search(Kind::Content),
             (Panel::Source, KeyCode::Left) if shift => self.source.scroll_left(),
@@ -267,6 +284,7 @@ impl App {
             KeyCode::Char(c) if search.is_typing() => search.push(c),
             KeyCode::Char('q' | 'Q') => self.search = None,
             KeyCode::Char('/') => search.edit_query(),
+            KeyCode::Char('k' | 'K') => self.help = Some(Help::default()),
             _ => {}
         }
     }
