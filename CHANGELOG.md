@@ -10,3 +10,6 @@
 - `64a1462` Update source panel to highlight on demand and cache lines
 - `bacef80` Add extended syntax definitions for more languages
 - `25a173f` Add runners for more languages with live log, confirmation and cancel
+- `f882bfc` Update close and quit keybind from esc to q
+- `ad622f8` Add horizontal scroll and open in external editor
+- `2e13b7f` Add file name and code search
