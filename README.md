@@ -78,3 +78,49 @@ Forge does not run its own project from inside itself, but its lessons work norm
 
 `E` uses the `VISUAL` environment variable, then `EDITOR`. If neither is set, it tries VS Code
 and falls back to Notepad on Windows or `vi` on other systems.
+
+## Lessons
+
+The lessons live in [`src/boots`](src/boots). Open one in Forge and press `R` to run it.
+They are listed here in the order they are meant to be followed:
+
+| Lesson | Topics |
+| --- | --- |
+| [Introduction](src/boots/intro.rs) | Arrays, user input and a simple menu |
+| [Control Flow](src/boots/control_flow.rs) | Loops, `continue`, `break` and loop labels |
+| [Functions](src/boots/functions.rs) | Parameters, return values and tuples |
+| [Ownership and Borrowing](src/boots/ownership.rs) | References, mutable borrows and lifetimes |
+| [Structs and Impl Methods](src/boots/structs.rs) | Structs, methods and chaining |
+| [Enums](src/boots/enums.rs) | Variants with data and `match` |
+| [Collections and Iterators](src/boots/collections.rs) | `Vec`, `HashMap` and iterators |
+| [Error Handling](src/boots/error_handling.rs) | `Option`, `Result`, `?` and custom errors |
+| [Generic Traits](src/boots/generics.rs) | Generics, trait bounds, static and dynamic dispatch |
+
+## Project structure
+
+```text
+src/
+├── main.rs          Entry point, opens the given directory
+├── menu.rs          Original text menu for the lessons, currently unused
+├── boots/           Rust lessons
+└── tui/
+    ├── app.rs       Main loop, layout and key handling
+    ├── explorer.rs  File tree
+    ├── source.rs    Code preview and highlighting
+    ├── output.rs    Program log and input
+    ├── runner.rs    Commands for each language
+    ├── search.rs    File name and code search
+    ├── prompt.rs    Create, rename and delete dialogs
+    ├── help.rs      Keybind list
+    ├── editor.rs    External editor
+    └── terminal.rs  Terminal setup and cleanup
+```
+
+## Versioning
+
+Versions follow `1.yy.MM`, using the year and month of the release. Changes are listed by day
+in the [changelog](CHANGELOG.md).
+
+## License
+
+Forge is distributed under the [GNU General Public License v3.0](LICENSE).
