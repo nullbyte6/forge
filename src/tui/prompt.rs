@@ -10,7 +10,7 @@ use ratatui::{
     layout::Rect,
     style::{Color, Style},
     text::Line,
-    widgets::{Block, Clear, Padding, Paragraph, Widget},
+    widgets::{Block, Clear, Padding, Paragraph, Widget, Wrap},
 };
 
 const WIDTH: u16 = 60;
@@ -18,10 +18,14 @@ const HEIGHT: u16 = 6;
 
 enum Action {
     Create(PathBuf),
+    Delete(PathBuf),
+    Rename(PathBuf),
 }
 
 pub enum Change {
     Created(PathBuf),
+    Removed(PathBuf),
+    Renamed(PathBuf, PathBuf),
 }
 
 pub enum Reply {
@@ -41,6 +45,15 @@ impl Prompt {
         Self::new(Action::Create(dir), String::new())
     }
 
+    pub fn delete(path: PathBuf) -> Self {
+        Self::new(Action::Delete(path), String::new())
+    }
+
+    pub fn rename(path: PathBuf) -> Self {
+        let current = name(&path);
+        Self::new(Action::Rename(path), current)
+    }
+
     fn new(action: Action, input: String) -> Self {
         Self {
             action,
@@ -52,6 +65,14 @@ impl Prompt {
     pub fn handle(&mut self, key: KeyEvent) -> Reply {
         let control = key.modifiers.contains(KeyModifiers::CONTROL)
             && !key.modifiers.contains(KeyModifiers::ALT);
+
+        if matches!(self.action, Action::Delete(_)) {
+            return match key.code {
+                KeyCode::Char('y' | 'Y') => self.submit(),
+                KeyCode::Char('n' | 'N') | KeyCode::Esc => Reply::Closed,
+                _ => Reply::Open,
+            };
+        }
 
         match key.code {
             KeyCode::Esc => return Reply::Closed,
@@ -73,6 +94,10 @@ impl Prompt {
     fn submit(&mut self) -> Reply {
         let result = match &self.action {
             Action::Create(dir) => create(dir, self.input.trim()),
+            Action::Delete(path) => {
+                fs::remove_file(path).map(|()| Change::Removed(path.clone()))
+            }
+            Action::Rename(path) => rename(path, self.input.trim()),
         };
 
         match result {
@@ -100,6 +125,16 @@ impl Prompt {
                 format!("In: {}", name(dir)),
                 " Enter to create, Esc to cancel ",
             ),
+            Action::Delete(path) => (
+                " DELETE FILE ",
+                format!("Are you sure you want to remove {}?", name(path)),
+                " y yes, n no ",
+            ),
+            Action::Rename(path) => (
+                " RENAME FILE ",
+                format!("Renaming: {}", name(path)),
+                " Enter to rename, Esc to cancel ",
+            ),
         };
 
         let block = Block::bordered()
@@ -112,14 +147,21 @@ impl Prompt {
         let skip = self.input.chars().count().saturating_sub(room);
         let input: String = self.input.chars().skip(skip).collect();
 
-        let mut lines = vec![Line::from(label), Line::from(format!("> {input}_"))];
+        let mut lines = vec![Line::from(label)];
+
+        if !matches!(self.action, Action::Delete(_)) {
+            lines.push(Line::from(format!("> {input}_")));
+        }
 
         if let Some(error) = &self.error {
             lines.push(Line::styled(error.as_str(), Style::default().fg(Color::Red)));
         }
 
         Clear.render(popup, buf);
-        Paragraph::new(lines).block(block).render(popup, buf);
+        Paragraph::new(lines)
+            .wrap(Wrap { trim: false })
+            .block(block)
+            .render(popup, buf);
     }
 }
 
@@ -158,4 +200,22 @@ fn create(dir: &Path, name: &str) -> io::Result<Change> {
     OpenOptions::new().write(true).create_new(true).open(&path)?;
 
     Ok(Change::Created(path))
+}
+
+fn rename(from: &Path, to: &str) -> io::Result<Change> {
+    check(to)?;
+
+    if Path::new(to).components().count() != 1 || to.ends_with(['/', '\\']) {
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, "Invalid name"));
+    }
+
+    let target = from.with_file_name(to);
+
+    if target.symlink_metadata().is_ok() && fs::canonicalize(&target)? != fs::canonicalize(from)? {
+        return Err(io::Error::new(io::ErrorKind::AlreadyExists, "That name already exists"));
+    }
+
+    fs::rename(from, &target)?;
+
+    Ok(Change::Renamed(from.to_path_buf(), target))
 }

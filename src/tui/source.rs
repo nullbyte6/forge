@@ -83,6 +83,10 @@ impl Source {
         self.current_line = 0;
     }
 
+    pub fn clear(&mut self) {
+        *self = Self::new();
+    }
+
     fn read(path: &Path) -> String {
         match metadata(path) {
             Ok(data) if !data.is_file() => return "[not a regular file]".to_owned(),

@@ -70,6 +70,18 @@ impl Explorer {
         }
     }
 
+    pub fn reload(&mut self) {
+        let index = self.state.selected().unwrap_or(0);
+
+        self.refresh();
+        self.state.select(
+            self.entries
+                .len()
+                .checked_sub(1)
+                .map(|last| index.min(last)),
+        );
+    }
+
     pub fn selected_file(&self) -> Option<&Path> {
         self.selected()
             .filter(|entry| !entry.is_dir)

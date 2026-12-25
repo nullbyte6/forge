@@ -1,4 +1,4 @@
-use std::{path::Path, time::Duration};
+use std::{path::{Path, PathBuf}, time::Duration};
 
 use ratatui::{layout::{Constraint, Direction, Layout, Rect}, style::{Color, Style}};
 use time::OffsetDateTime;
@@ -162,6 +162,16 @@ impl App {
             (_, KeyCode::Right) => self.move_focus(1),
             (_, KeyCode::Char('q' | 'Q')) if self.source.is_reading() => self.source.set_reading(false),
             (_, KeyCode::Char('q' | 'Q')) => self.stop(),
+            (_, KeyCode::Char('d' | 'D')) => {
+                if let Some(path) = self.shown_file() {
+                    self.open_prompt(Prompt::delete(path));
+                }
+            }
+            (_, KeyCode::Char('R')) => {
+                if let Some(path) = self.shown_file() {
+                    self.open_prompt(Prompt::rename(path));
+                }
+            }
             (_, KeyCode::Char('r')) => {
                 if let Some(path) = self.explorer.selected_file() {
                     self.output.prepare(path);
@@ -251,15 +261,41 @@ impl App {
                 self.focus = Panel::Explorer;
                 self.preview();
             }
+            Change::Removed(path) => {
+                if self.is_shown(&path) {
+                    self.source.clear();
+                }
+
+                self.explorer.reload();
+                self.focus = Panel::Explorer;
+                self.preview();
+            }
+            Change::Renamed(from, to) => {
+                if self.is_shown(&from) {
+                    self.source.load(&to);
+                }
+
+                self.explorer.reveal(&to);
+                self.preview();
+            }
         }
     }
 
-    fn edit(&mut self) {
+    fn is_shown(&self, path: &Path) -> bool {
+        self.source.path().is_some_and(|shown| Path::new(shown) == path)
+    }
+
+    fn shown_file(&self) -> Option<PathBuf> {
         let shown = match self.focus {
             Panel::Source => self.source.path().map(Path::new),
             _ => self.explorer.selected_file(),
         };
-        let Some(path) = shown.map(Path::to_path_buf) else {
+
+        shown.map(Path::to_path_buf)
+    }
+
+    fn edit(&mut self) {
+        let Some(path) = self.shown_file() else {
             return;
         };
 
