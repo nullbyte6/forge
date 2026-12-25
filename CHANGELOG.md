@@ -7,3 +7,5 @@
 - `a7b916b` Update syntax highlighting colors to be brighter
 - `3729aab` Add file explorer in place of the fixed lesson menu
 - `08f2eac` Fix preview of binary, oversized and tab indented files
+- `64a1462` Update source panel to highlight on demand and cache lines
+- `bacef80` Add extended syntax definitions for more languages
