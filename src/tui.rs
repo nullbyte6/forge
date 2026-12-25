@@ -6,3 +6,4 @@ pub mod explorer;
 pub mod runner;
 pub mod editor;
 pub mod search;
+pub mod prompt;

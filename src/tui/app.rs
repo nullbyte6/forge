@@ -7,6 +7,7 @@ use time::macros::format_description;
 use crate::tui::editor;
 use crate::tui::explorer::Explorer;
 use crate::tui::output::Output;
+use crate::tui::prompt::{Change, Prompt, Reply};
 use crate::tui::search::{Kind, Search};
 use crate::tui::source::Source;
 
@@ -35,6 +36,7 @@ pub struct App {
     source: Source,
     output: Output,
     search: Option<Search>,
+    prompt: Option<Prompt>,
     focus: Panel
 }
 
@@ -50,6 +52,7 @@ impl App {
             source: Source::new(),
             output: Output::default(),
             search: None,
+            prompt: None,
             focus: Panel::Explorer
         };
 
@@ -71,6 +74,7 @@ impl App {
             let explorer = &mut self.explorer;
             let source = &mut self.source;
             let output = &self.output;
+            let prompt = &self.prompt;
             let border = |panel: Panel| {
                 if panel == focus {
                     Style::default().fg(Color::LightGreen).bold()
@@ -108,6 +112,9 @@ impl App {
                 source.render(layout[1], frame.buffer_mut(), border(Panel::Source));
                 output.render(layout[2], frame.buffer_mut(), border(Panel::Output));
 
+                if let Some(prompt) = prompt {
+                    prompt.render(area, frame.buffer_mut());
+                }
             })?;
 
             if event::poll(Duration::from_millis(250))? {
@@ -128,6 +135,10 @@ impl App {
         let code = key.code;
         let shift = key.modifiers.contains(KeyModifiers::SHIFT);
 
+        if self.prompt.is_some() {
+            return self.handle_prompt_key(key);
+        }
+
         if self.output.is_confirming() {
             match code {
                 KeyCode::Enter => return self.output.confirm(),
@@ -146,6 +157,7 @@ impl App {
             (Panel::Source, KeyCode::Left) if shift => self.source.scroll_left(),
             (Panel::Source, KeyCode::Right) if shift => self.source.scroll_right(),
             (_, KeyCode::Char('e' | 'E')) => self.edit(),
+            (_, KeyCode::Char('n' | 'N')) => self.open_prompt(Prompt::create(self.explorer.selected_dir())),
             (_, KeyCode::Left) => self.move_focus(2),
             (_, KeyCode::Right) => self.move_focus(1),
             (_, KeyCode::Char('q' | 'Q')) if self.source.is_reading() => self.source.set_reading(false),
@@ -209,6 +221,36 @@ impl App {
             KeyCode::Char('q' | 'Q') => self.search = None,
             KeyCode::Char('/') => search.edit_query(),
             _ => {}
+        }
+    }
+
+    fn open_prompt(&mut self, prompt: Prompt) {
+        self.source.set_reading(false);
+        self.prompt = Some(prompt);
+    }
+
+    fn handle_prompt_key(&mut self, key: KeyEvent) {
+        let Some(prompt) = &mut self.prompt else {
+            return;
+        };
+
+        match prompt.handle(key) {
+            Reply::Open => {}
+            Reply::Closed => self.prompt = None,
+            Reply::Done(change) => {
+                self.prompt = None;
+                self.apply(change);
+            }
+        }
+    }
+
+    fn apply(&mut self, change: Change) {
+        match change {
+            Change::Created(path) => {
+                self.explorer.reveal(&path);
+                self.focus = Panel::Explorer;
+                self.preview();
+            }
         }
     }
 

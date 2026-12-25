@@ -76,6 +76,14 @@ impl Explorer {
             .map(|entry| entry.path.as_path())
     }
 
+    pub fn selected_dir(&self) -> PathBuf {
+        match self.selected() {
+            Some(entry) if entry.is_dir => entry.path.clone(),
+            Some(entry) => entry.path.parent().unwrap_or(&self.root).to_path_buf(),
+            None => self.root.clone(),
+        }
+    }
+
     pub fn next(&mut self) {
         self.move_by(1);
     }
