@@ -1,3 +1,9 @@
+//! Running files in the background.
+//!
+//! `plan` decides which commands a file needs and `start` runs them in a separate thread. That
+//! thread reports to the interface through the channels held by `Job`, so the interface never
+//! blocks.
+
 use std::{
     ffi::{OsStr, OsString},
     fs,
@@ -13,44 +19,70 @@ use std::{
     time::Duration,
 };
 
+/// One command of a plan.
 struct Step {
+    /// Program to run.
     program: OsString,
+    /// Arguments of the program.
     args: Vec<OsString>,
+    /// Text to send to its standard input, which is closed right after.
     input: Option<String>,
 }
 
+/// Everything needed to run a file, ready to be shown to the user before starting.
 pub struct Plan {
+    /// Readable description of what will be run.
     pub command: String,
+    /// Working directory of every step.
     pub dir: PathBuf,
+    /// Commands to run in order. If one fails, the rest are skipped.
     steps: Vec<Step>,
+    /// Temporary folder for the compiled program, created before the first step and deleted at the
+    /// end.
     temp: Option<PathBuf>,
 }
 
+/// What a job reports to the interface.
 pub enum Event {
+    /// Bytes printed by the program, or a final message from Forge.
     Data(Vec<u8>),
+    /// The job has finished. It is always the last event.
     Done,
 }
 
+/// Handle to a run in progress.
 pub struct Job {
+    /// Output of the program and end notice.
     pub events: Receiver<Event>,
+    /// Data for the program's standard input. `None` closes it.
     input: Sender<Option<Vec<u8>>>,
+    /// Flag shared with the thread that asks it to stop.
     cancel: Arc<AtomicBool>,
+    /// Thread that runs the plan.
     worker: JoinHandle<()>,
 }
 
+/// Control of the run from the interface.
 impl Job {
+    /// Sends data to the program's standard input. Ignored if the job has already finished.
     pub fn send(&self, data: Vec<u8>) {
         let _ = self.input.send(Some(data));
     }
 
+    /// Closes the program's standard input.
     pub fn close_input(&self) {
         let _ = self.input.send(None);
     }
 
+    /// Asks the thread to stop the program and returns immediately.
     pub fn cancel(&self) {
         self.cancel.store(true, Ordering::Relaxed);
     }
 
+    /// Stops the program and waits until the thread has finished and cleaned up.
+    ///
+    /// The event channel is closed before waiting: it has limited room, so if it were full and
+    /// nobody read it, the program's threads would block forever.
     pub fn stop(self) {
         self.cancel();
         drop(self.events);
@@ -58,6 +90,18 @@ impl Job {
     }
 }
 
+/// Decides how to run a file from its extension.
+///
+/// - Python, JavaScript and Java files are passed to their interpreter or launcher.
+/// - C++ files are compiled with `g++` and then run.
+/// - Rust lessons are compiled on their own with `rustc`.
+/// - Other Rust files, and `Cargo.toml` itself, run the project they belong to with `cargo run`.
+///
+/// Nothing is run here.
+///
+/// # Errors
+///
+/// Returns a message if there is no way to run the file, or if it would launch Forge inside itself.
 pub fn plan(path: &Path) -> Result<Plan, String> {
     let dir = path.parent().unwrap_or(path).to_path_buf();
     let extension = path.extension().and_then(OsStr::to_str).unwrap_or_default();
@@ -85,6 +129,10 @@ pub fn plan(path: &Path) -> Result<Plan, String> {
     }
 }
 
+/// Starts running a plan in a new thread and returns the handle to control it.
+///
+/// The event channel holds up to 64 messages. When it is full the program has to wait, which
+/// prevents memory from growing without limit if it prints faster than the interface reads.
 pub fn start(plan: Plan) -> Job {
     let (sender, events) = mpsc::sync_channel(64);
     let (input, typed) = mpsc::channel();
@@ -100,6 +148,7 @@ pub fn start(plan: Plan) -> Job {
     }
 }
 
+/// Plan for a file that a single program can run directly.
 fn script(program: &str, path: &Path, dir: PathBuf) -> Plan {
     let file = path.file_name().unwrap_or_default();
 
@@ -115,6 +164,8 @@ fn script(program: &str, path: &Path, dir: PathBuf) -> Plan {
     }
 }
 
+/// Returns the temporary folder for compiled programs and the path of the executable inside it. The
+/// name includes the process id, so that several open copies of Forge do not collide.
 fn build_dir() -> (PathBuf, PathBuf) {
     let temp = std::env::temp_dir().join(format!("forge-run-{}", std::process::id()));
     let binary = temp.join(format!("program{}", std::env::consts::EXE_SUFFIX));
@@ -122,6 +173,7 @@ fn build_dir() -> (PathBuf, PathBuf) {
     (temp, binary)
 }
 
+/// Plan for a C++ file: compile it with `g++` in C++20 mode and run the result.
 fn cpp(path: &Path, dir: PathBuf) -> Plan {
     let (temp, binary) = build_dir();
     let file = path.file_name().unwrap_or_default();
@@ -148,6 +200,7 @@ fn cpp(path: &Path, dir: PathBuf) -> Plan {
     }
 }
 
+/// Plan that runs `cargo run` in the root of a project.
 fn cargo(root: &Path) -> Plan {
     Plan {
         command: "cargo run".to_owned(),
@@ -161,6 +214,8 @@ fn cargo(root: &Path) -> Plan {
     }
 }
 
+/// Returns whether `root` is the project this very executable was built from. The path is recorded
+/// at compile time, and both are normalised before being compared.
 fn is_forge(root: &Path) -> bool {
     matches!(
         (fs::canonicalize(root), fs::canonicalize(env!("CARGO_MANIFEST_DIR"))),
@@ -168,11 +223,18 @@ fn is_forge(root: &Path) -> bool {
     )
 }
 
+/// Returns whether a Rust file is a lesson, meaning that it has a line starting with `pub fn
+/// run()`.
 fn is_lesson(path: &Path) -> bool {
     fs::read_to_string(path)
         .is_ok_and(|code| code.lines().any(|line| line.starts_with("pub fn run()")))
 }
 
+/// Plan for a lesson, which has no `main` of its own.
+///
+/// It compiles a small wrapper, sent to `rustc` through standard input, that includes the file as a
+/// module and calls its `run` function. The module is nested inside another one named after its
+/// folder, so that paths such as `crate::boots::enums` still work.
 fn lesson(path: &Path, dir: PathBuf) -> Plan {
     let (temp, binary) = build_dir();
     let folder = module(path.parent().and_then(Path::file_name));
@@ -209,6 +271,8 @@ fn lesson(path: &Path, dir: PathBuf) -> Plan {
     }
 }
 
+/// Turns a file or folder name into a valid Rust module name: unsupported characters become `_`,
+/// and one is added at the start if the name does not begin with a letter or `_`.
 fn module(part: Option<&OsStr>) -> String {
     let name: String = part
         .map(|part| part.to_string_lossy().into_owned())
@@ -222,6 +286,10 @@ fn module(part: Option<&OsStr>) -> String {
     }
 }
 
+/// Body of the background thread: runs the steps in order and reports how it ended.
+///
+/// It stops at the first step that fails, cannot be started or is cancelled. The temporary folder
+/// is always deleted, and the final message and `Event::Done` are sent last.
 fn work(
     plan: Plan,
     sender: &SyncSender<Event>,
@@ -267,6 +335,17 @@ fn work(
     let _ = sender.send(Event::Done);
 }
 
+/// Runs one step until it ends or is cancelled, forwarding everything it prints.
+///
+/// Every 20 ms it checks whether the process has ended, whether it has to be cancelled and, if
+/// `interactive`, whether there is typed text to deliver. Returns the exit status, or `None` if it
+/// was cancelled.
+///
+/// The two Python variables make its output appear immediately and in UTF-8.
+///
+/// # Errors
+///
+/// Returns an error if the program cannot be started, or if communicating with it fails.
 fn execute(
     step: &Step,
     dir: &Path,
@@ -310,6 +389,7 @@ fn execute(
         forward(pipe, sender.clone(), finished.clone());
     }
 
+    // With the original dropped, the channel closes once both readers have finished.
     drop(finished);
 
     let status = loop {
@@ -329,11 +409,17 @@ fn execute(
         thread::sleep(Duration::from_millis(20));
     };
 
+    // Waits for the last output to be read. The timeout covers a grandchild process that keeps the
+    // pipes open after the program has ended.
     while readers.recv_timeout(Duration::from_millis(500)).is_ok() {}
 
     Ok(status)
 }
 
+/// Delivers the pending typed text to the program without waiting for more.
+///
+/// A `None` message closes the input by dropping the pipe. Text that arrives after that is
+/// discarded, and write errors are ignored because the program may have just ended.
 fn feed(stdin: &mut Option<ChildStdin>, typed: &Receiver<Option<Vec<u8>>>) {
     for message in typed.try_iter() {
         match (message, stdin.as_mut()) {
@@ -345,6 +431,11 @@ fn feed(stdin: &mut Option<ChildStdin>, typed: &Receiver<Option<Vec<u8>>>) {
     }
 }
 
+/// Starts a thread that reads a pipe of the program and sends its contents as events.
+///
+/// It ends when the pipe is closed, when reading fails or when nobody is listening anymore, and
+/// then notifies through `finished`. Standard output and standard error each use their own, so
+/// neither can block the other.
 fn forward(
     mut pipe: impl Read + Send + 'static,
     sender: SyncSender<Event>,
@@ -363,6 +454,7 @@ fn forward(
     });
 }
 
+/// Prevents the program from opening its own console window or touching the one Forge uses.
 #[cfg(windows)]
 fn isolate(command: &mut Command) {
     use std::os::windows::process::CommandExt;
@@ -371,6 +463,8 @@ fn isolate(command: &mut Command) {
     command.creation_flags(CREATE_NO_WINDOW);
 }
 
+/// Puts the program in its own process group, so that `kill_tree` can stop it together with its
+/// children.
 #[cfg(unix)]
 fn isolate(command: &mut Command) {
     use std::os::unix::process::CommandExt;
@@ -378,6 +472,10 @@ fn isolate(command: &mut Command) {
     command.process_group(0);
 }
 
+/// Stops the program and every process it has started.
+///
+/// Uses `taskkill /T` on Windows and a signal to the whole process group on Unix. The direct `kill`
+/// is a fallback in case that command fails, and `wait` releases the resources of the process.
 fn kill_tree(child: &mut Child) {
     #[cfg(windows)]
     let mut killer = {
