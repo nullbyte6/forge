@@ -145,7 +145,7 @@ impl App {
             (_, KeyCode::Char('/')) => self.open_search(Kind::Content),
             (Panel::Source, KeyCode::Left) if shift => self.source.scroll_left(),
             (Panel::Source, KeyCode::Right) if shift => self.source.scroll_right(),
-            (_, KeyCode::Char('e')) => self.edit(),
+            (_, KeyCode::Char('e' | 'E')) => self.edit(),
             (_, KeyCode::Left) => self.move_focus(2),
             (_, KeyCode::Right) => self.move_focus(1),
             (_, KeyCode::Char('q' | 'Q')) if self.source.is_reading() => self.source.set_reading(false),
@@ -213,11 +213,20 @@ impl App {
     }
 
     fn edit(&mut self) {
-        let Some(path) = self.explorer.selected_file() else {
+        let shown = match self.focus {
+            Panel::Source => self.source.path().map(Path::new),
+            _ => self.explorer.selected_file(),
+        };
+        let Some(path) = shown.map(Path::to_path_buf) else {
             return;
         };
 
-        let error = match self.terminal.suspend(|| editor::open(path)) {
+        if !editor::is_text(&path) {
+            self.output.message("editor", "[error] not a text or code file".to_owned());
+            return;
+        }
+
+        let error = match self.terminal.suspend(|| editor::open(&path)) {
             Ok(Ok(status)) if status.success() => None,
             Ok(Ok(status)) => Some(format!("[error] editor ended with {status}")),
             Ok(Err(error)) | Err(error) => Some(format!("[error] could not open editor: {error}")),
@@ -227,7 +236,7 @@ impl App {
             self.output.message("editor", error);
         }
 
-        self.preview();
+        self.source.load(&path);
     }
 
     fn move_focus(&mut self, steps: usize) {
