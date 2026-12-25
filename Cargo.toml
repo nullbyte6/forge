@@ -7,4 +7,5 @@ edition = "2024"
 crossterm = "0.29.0"
 int-to-c-enum = "0.2.0"
 ratatui = "0.30.2"
+syntect = "5.3.0"
 time = { version = "0.3", features = ["local-offset", "formatting", "macros"] }

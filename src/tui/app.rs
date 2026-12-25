@@ -157,7 +157,7 @@ impl App {
                         KeyCode::Down => self.next(),
                         KeyCode::Up => self.previous(),
                         KeyCode::Enter => {
-                            todo!()
+                            
                         }
                         KeyCode::Esc => self.stop(),
                         _ => {}
