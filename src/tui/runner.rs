@@ -1,0 +1,316 @@
+use std::{
+    ffi::{OsStr, OsString},
+    fs,
+    io::{self, Read, Write},
+    path::{Path, PathBuf},
+    process::{Child, Command, ExitStatus, Stdio},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+        mpsc::{self, Receiver, SyncSender},
+    },
+    thread::{self, JoinHandle},
+    time::Duration,
+};
+
+struct Step {
+    program: OsString,
+    args: Vec<OsString>,
+    input: Option<String>,
+}
+
+pub struct Plan {
+    pub command: String,
+    pub dir: PathBuf,
+    steps: Vec<Step>,
+    temp: Option<PathBuf>,
+}
+
+pub enum Event {
+    Data(Vec<u8>),
+    Done,
+}
+
+pub struct Job {
+    pub events: Receiver<Event>,
+    cancel: Arc<AtomicBool>,
+    worker: JoinHandle<()>,
+}
+
+impl Job {
+    pub fn cancel(&self) {
+        self.cancel.store(true, Ordering::Relaxed);
+    }
+
+    pub fn stop(self) {
+        self.cancel();
+        drop(self.events);
+        let _ = self.worker.join();
+    }
+}
+
+pub fn plan(path: &Path) -> Result<Plan, String> {
+    let dir = path.parent().unwrap_or(path).to_path_buf();
+    let extension = path.extension().and_then(OsStr::to_str).unwrap_or_default();
+    let manifest_dir = path
+        .ancestors()
+        .skip(1)
+        .find(|dir| dir.join("Cargo.toml").is_file());
+
+    match extension {
+        "py" => Ok(script("python", path, dir)),
+        "js" | "mjs" | "cjs" => Ok(script("node", path, dir)),
+        "rs" if is_lesson(path) => Ok(lesson(path, dir)),
+        _ => match manifest_dir {
+            Some(root) if extension == "rs" || path.ends_with("Cargo.toml") => Ok(cargo(root)),
+            _ => Err("No runner for this file type".to_owned()),
+        },
+    }
+}
+
+pub fn start(plan: Plan) -> Job {
+    let (sender, events) = mpsc::sync_channel(64);
+    let cancel = Arc::new(AtomicBool::new(false));
+    let flag = Arc::clone(&cancel);
+    let worker = thread::spawn(move || work(plan, &sender, &flag));
+
+    Job {
+        events,
+        cancel,
+        worker,
+    }
+}
+
+fn script(program: &str, path: &Path, dir: PathBuf) -> Plan {
+    let file = path.file_name().unwrap_or_default();
+
+    Plan {
+        command: format!("{program} {}", file.to_string_lossy()),
+        dir,
+        steps: vec![Step {
+            program: program.into(),
+            args: vec![path.into()],
+            input: None,
+        }],
+        temp: None,
+    }
+}
+
+fn cargo(root: &Path) -> Plan {
+    Plan {
+        command: "cargo run".to_owned(),
+        dir: root.to_path_buf(),
+        steps: vec![Step {
+            program: "cargo".into(),
+            args: vec!["run".into()],
+            input: None,
+        }],
+        temp: None,
+    }
+}
+
+fn is_lesson(path: &Path) -> bool {
+    fs::read_to_string(path)
+        .is_ok_and(|code| code.lines().any(|line| line.starts_with("pub fn run()")))
+}
+
+fn lesson(path: &Path, dir: PathBuf) -> Plan {
+    let temp = std::env::temp_dir().join(format!("forge-run-{}", std::process::id()));
+    let binary = temp.join(format!("lesson{}", std::env::consts::EXE_SUFFIX));
+    let folder = module(path.parent().and_then(Path::file_name));
+    let file = module(path.file_stem());
+    let wrapper = format!(
+        "mod {folder} {{ #[path = {:?}] pub mod {file}; }}\nfn main() {{ {folder}::{file}::run(); }}\n",
+        path.display().to_string()
+    );
+
+    let mut args: Vec<OsString> = ["--edition", "2024", "--crate-name", "lesson", "-A", "warnings", "-o"]
+        .map(OsString::from)
+        .to_vec();
+    args.push(binary.clone().into());
+    args.push("-".into());
+
+    Plan {
+        command: format!(
+            "rustc (wrapper calling {file}::run), then the built program",
+        ),
+        dir,
+        steps: vec![
+            Step {
+                program: "rustc".into(),
+                args,
+                input: Some(wrapper),
+            },
+            Step {
+                program: binary.into(),
+                args: Vec::new(),
+                input: None,
+            },
+        ],
+        temp: Some(temp),
+    }
+}
+
+fn module(part: Option<&OsStr>) -> String {
+    let name: String = part
+        .map(|part| part.to_string_lossy().into_owned())
+        .unwrap_or_default()
+        .replace(|c: char| !c.is_alphanumeric() && c != '_', "_");
+
+    if name.starts_with(|c: char| c.is_alphabetic() || c == '_') {
+        name
+    } else {
+        format!("_{name}")
+    }
+}
+
+fn work(plan: Plan, sender: &SyncSender<Event>, cancel: &AtomicBool) {
+    if let Some(temp) = &plan.temp {
+        let _ = fs::create_dir_all(temp);
+    }
+
+    let mut message = String::new();
+
+    for step in &plan.steps {
+        match execute(step, &plan.dir, sender, cancel) {
+            Ok(Some(status)) => {
+                message = format!("\n[{status}]");
+
+                if !status.success() {
+                    break;
+                }
+            }
+            Ok(None) => {
+                message = "\n[cancelled]".to_owned();
+                break;
+            }
+            Err(error) => {
+                let program = step.program.to_string_lossy();
+                message = format!("\n[error] could not run {program}: {error}");
+                break;
+            }
+        }
+    }
+
+    if let Some(temp) = &plan.temp {
+        let _ = fs::remove_dir_all(temp);
+    }
+
+    let _ = sender.send(Event::Data(message.into_bytes()));
+    let _ = sender.send(Event::Done);
+}
+
+fn execute(
+    step: &Step,
+    dir: &Path,
+    sender: &SyncSender<Event>,
+    cancel: &AtomicBool,
+) -> io::Result<Option<ExitStatus>> {
+    if cancel.load(Ordering::Relaxed) {
+        return Ok(None);
+    }
+
+    let mut command = Command::new(&step.program);
+    command
+        .args(&step.args)
+        .current_dir(dir)
+        .env("PYTHONUNBUFFERED", "1")
+        .env("PYTHONUTF8", "1")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    isolate(&mut command);
+
+    let mut child = command.spawn()?;
+
+    if let Some(input) = &step.input
+        && let Some(mut stdin) = child.stdin.take()
+    {
+        stdin.write_all(input.as_bytes())?;
+    }
+
+    let (finished, readers) = mpsc::channel();
+
+    if let Some(pipe) = child.stdout.take() {
+        forward(pipe, sender.clone(), finished.clone());
+    }
+
+    if let Some(pipe) = child.stderr.take() {
+        forward(pipe, sender.clone(), finished.clone());
+    }
+
+    drop(finished);
+
+    let status = loop {
+        if let Some(status) = child.try_wait()? {
+            break Some(status);
+        }
+
+        if cancel.load(Ordering::Relaxed) {
+            kill_tree(&mut child);
+            break None;
+        }
+
+        thread::sleep(Duration::from_millis(20));
+    };
+
+    while readers.recv_timeout(Duration::from_millis(500)).is_ok() {}
+
+    Ok(status)
+}
+
+fn forward(
+    mut pipe: impl Read + Send + 'static,
+    sender: SyncSender<Event>,
+    finished: mpsc::Sender<()>,
+) {
+    thread::spawn(move || {
+        let mut buffer = [0; 4096];
+
+        while let Ok(read) = pipe.read(&mut buffer) {
+            if read == 0 || sender.send(Event::Data(buffer[..read].to_vec())).is_err() {
+                break;
+            }
+        }
+
+        let _ = finished.send(());
+    });
+}
+
+#[cfg(windows)]
+fn isolate(command: &mut Command) {
+    use std::os::windows::process::CommandExt;
+
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    command.creation_flags(CREATE_NO_WINDOW);
+}
+
+#[cfg(unix)]
+fn isolate(command: &mut Command) {
+    use std::os::unix::process::CommandExt;
+
+    command.process_group(0);
+}
+
+fn kill_tree(child: &mut Child) {
+    #[cfg(windows)]
+    let mut killer = {
+        let mut killer = Command::new("taskkill");
+        killer.args(["/T", "/F", "/PID", &child.id().to_string()]);
+        killer
+    };
+
+    #[cfg(unix)]
+    let mut killer = {
+        let mut killer = Command::new("kill");
+        killer.args(["-KILL", "--", &format!("-{}", child.id())]);
+        killer
+    };
+
+    let _ = killer
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
+    let _ = child.kill();
+    let _ = child.wait();
+}

@@ -1,12 +1,4 @@
-use std::{
-    fs,
-    io::{Read, Write},
-    path::Path,
-    process::{Child, Command, Stdio},
-    sync::mpsc::{self, Receiver},
-    thread,
-    time::{Duration, Instant},
-};
+use std::path::Path;
 
 use ratatui::{
     buffer::Buffer,
@@ -16,50 +8,104 @@ use ratatui::{
     widgets::{Block, Padding, Paragraph, Widget},
 };
 
-const TIMEOUT: Duration = Duration::from_secs(3);
-const LIMIT: u64 = 16 * 1024;
+use crate::tui::runner::{self, Event, Job, Plan};
+
+const LIMIT: usize = 64 * 1024;
+const EVENTS_PER_POLL: usize = 256;
 
 #[derive(Default)]
 pub struct Output {
     title: String,
-    log: String,
-    pending: Option<Receiver<String>>,
+    log: Vec<u8>,
+    confirming: Option<Plan>,
+    job: Option<Job>,
 }
 
 impl Output {
-    pub fn run(&mut self, path: &Path) {
-        if self.pending.is_some() {
+    pub fn prepare(&mut self, path: &Path) {
+        if self.job.is_some() {
             return;
         }
-
-        let (sender, receiver) = mpsc::channel();
-        let path = path.to_owned();
 
         self.title = path
             .file_name()
             .map(|name| name.to_string_lossy().into_owned())
             .unwrap_or_default();
-        self.log = format!("Running {}...", self.title);
-        self.pending = Some(receiver);
 
-        thread::spawn(move || {
-            let log = execute(&path).unwrap_or_else(|error| format!("[error] {error}"));
-            let _ = sender.send(log);
-        });
+        let message = match runner::plan(path) {
+            Ok(plan) => {
+                let message = format!(
+                    "Command: {}\nIn: {}\n\nEnter to run, Esc to cancel.",
+                    plan.command,
+                    plan.dir.display()
+                );
+                self.confirming = Some(plan);
+                message
+            }
+            Err(error) => format!("[error] {error}"),
+        };
+
+        self.log = message.into_bytes();
+    }
+
+    pub fn is_confirming(&self) -> bool {
+        self.confirming.is_some()
+    }
+
+    pub fn confirm(&mut self) {
+        if let Some(plan) = self.confirming.take() {
+            self.log.clear();
+            self.job = Some(runner::start(plan));
+        }
+    }
+
+    pub fn discard(&mut self) {
+        if self.confirming.take().is_some() {
+            self.log = b"Not run.".to_vec();
+        }
+    }
+
+    pub fn cancel(&mut self) {
+        if let Some(job) = &self.job {
+            job.cancel();
+        }
     }
 
     pub fn poll(&mut self) {
-        if let Some(log) = self.pending.as_ref().and_then(|receiver| receiver.try_recv().ok()) {
-            self.log = log;
-            self.pending = None;
+        let Some(job) = &self.job else {
+            return;
+        };
+
+        let mut done = false;
+
+        for event in job.events.try_iter().take(EVENTS_PER_POLL) {
+            match event {
+                Event::Data(data) => self.log.extend(data),
+                Event::Done => done = true,
+            }
+        }
+
+        let excess = self.log.len().saturating_sub(LIMIT);
+        self.log.drain(..excess);
+
+        if done {
+            self.job = None;
         }
     }
 
     pub fn render(&self, area: Rect, buf: &mut Buffer, border: Style) {
+        let state = if self.job.is_some() {
+            "[running, x to cancel] "
+        } else if self.confirming.is_some() {
+            "[confirm] "
+        } else {
+            ""
+        };
+
         let title = if self.title.is_empty() {
             " OUTPUT ".to_owned()
         } else {
-            format!(" OUTPUT - {} ", self.title)
+            format!(" OUTPUT - {} {state}", self.title)
         };
 
         let block = Block::bordered()
@@ -69,9 +115,10 @@ impl Output {
 
         let inner = block.inner(area);
         let width = usize::from(inner.width.max(1));
+        let log = String::from_utf8_lossy(&self.log).replace('\t', "    ");
         let mut lines: Vec<Line> = Vec::new();
 
-        for line in self.log.lines() {
+        for line in log.lines() {
             let chars: Vec<char> = line.chars().collect();
 
             if chars.is_empty() {
@@ -91,112 +138,10 @@ impl Output {
     }
 }
 
-fn execute(path: &Path) -> std::io::Result<String> {
-    match path.extension().and_then(|extension| extension.to_str()) {
-        Some("rs") => execute_rust(path),
-        _ => Ok("[error] No runner for this file type".to_owned()),
-    }
-}
-
-fn execute_rust(path: &Path) -> std::io::Result<String> {
-    let dir = std::env::temp_dir().join(format!("forge-run-{}", std::process::id()));
-    fs::create_dir_all(&dir)?;
-
-    let result = build_and_run(path, &dir.join(format!("lesson{}", std::env::consts::EXE_SUFFIX)));
-    let _ = fs::remove_dir_all(&dir);
-
-    result
-}
-
-fn build_and_run(path: &Path, binary: &Path) -> std::io::Result<String> {
-    let folder = name(path.parent().and_then(Path::file_name));
-    let file = name(path.file_stem());
-    let wrapper = format!(
-        "mod {folder} {{ #[path = {:?}] pub mod {file}; }}\nfn main() {{ {folder}::{file}::run(); }}\n",
-        path.display().to_string()
-    );
-
-    let mut compiler = Command::new("rustc")
-        .args(["--edition", "2024", "--crate-name", "lesson", "-A", "warnings", "-o"])
-        .arg(binary)
-        .arg("-")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()?;
-
-    if let Some(mut stdin) = compiler.stdin.take() {
-        stdin.write_all(wrapper.as_bytes())?;
-    }
-
-    let compiled = compiler.wait_with_output()?;
-
-    if !compiled.status.success() {
-        return Ok(String::from_utf8_lossy(&compiled.stderr).into_owned());
-    }
-
-    let child = Command::new(binary)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()?;
-
-    capture(child)
-}
-
-fn name(part: Option<&std::ffi::OsStr>) -> String {
-    let name: String = part
-        .map(|part| part.to_string_lossy().into_owned())
-        .unwrap_or_default()
-        .replace(|c: char| !c.is_alphanumeric() && c != '_', "_");
-
-    if name.starts_with(|c: char| c.is_alphabetic() || c == '_') {
-        name
-    } else {
-        format!("_{name}")
-    }
-}
-
-fn capture(mut child: Child) -> std::io::Result<String> {
-    let stdout = child.stdout.take().map(drain);
-    let stderr = child.stderr.take().map(drain);
-    let start = Instant::now();
-
-    let status = loop {
-        if let Some(status) = child.try_wait()? {
-            break Some(status);
+impl Drop for Output {
+    fn drop(&mut self) {
+        if let Some(job) = self.job.take() {
+            job.stop();
         }
-
-        if start.elapsed() >= TIMEOUT {
-            child.kill()?;
-            child.wait()?;
-            break None;
-        }
-
-        thread::sleep(Duration::from_millis(20));
-    };
-
-    let mut log = String::new();
-
-    for reader in [stdout, stderr].into_iter().flatten() {
-        log.push_str(&reader.join().unwrap_or_default());
     }
-
-    log.push_str(&match status {
-        Some(status) => format!("\n[{status}]"),
-        None => format!(
-            "\n[stopped after {}s: still running or waiting for input]",
-            TIMEOUT.as_secs()
-        ),
-    });
-
-    Ok(log)
-}
-
-fn drain(pipe: impl Read + Send + 'static) -> thread::JoinHandle<String> {
-    thread::spawn(move || {
-        let mut bytes = Vec::new();
-        let _ = pipe.take(LIMIT).read_to_end(&mut bytes);
-        String::from_utf8_lossy(&bytes).replace('\t', "    ")
-    })
 }

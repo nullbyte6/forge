@@ -107,6 +107,14 @@ impl App {
     }
 
     fn handle_key(&mut self, code: KeyCode) {
+        if self.output.is_confirming() {
+            match code {
+                KeyCode::Enter => return self.output.confirm(),
+                KeyCode::Esc => return self.output.discard(),
+                _ => self.output.discard(),
+            }
+        }
+
         match (self.focus, code) {
             (_, KeyCode::Left) => self.move_focus(2),
             (_, KeyCode::Right) => self.move_focus(1),
@@ -114,9 +122,10 @@ impl App {
             (_, KeyCode::Esc) => self.stop(),
             (_, KeyCode::Char('r')) => {
                 if let Some(path) = self.explorer.selected_file() {
-                    self.output.run(path);
+                    self.output.prepare(path);
                 }
             }
+            (_, KeyCode::Char('x')) => self.output.cancel(),
             (Panel::Explorer, KeyCode::Down) => {
                 self.explorer.next();
                 self.preview();
