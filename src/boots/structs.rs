@@ -71,7 +71,6 @@ fn create_marker() -> Marker {
 /// Shows the struct update syntax: `..player1` fills in the fields that are not given.
 ///
 /// Only `score` is taken from `player1`, and it is `Copy`, so nothing is moved out of `player1`.
-/// Both lines are printed with the label `player1`, although the second one shows `player2`.
 fn create_players(name: &String) {
     let player1: Player = create_player(&name);
     println!("player1={:?}", player1);
@@ -81,7 +80,7 @@ fn create_players(name: &String) {
         ..player1
     };
 
-    println!("player1={:?}", player2);
+    println!("player2={:?}", player2);
 }
 
 /// A player of the game. `Debug` allows printing it with `{:?}`.
