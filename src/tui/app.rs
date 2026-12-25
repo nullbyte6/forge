@@ -20,7 +20,7 @@ type SectionRunner = fn();
 pub struct MenuEntry {
     pub _item: MenuItem,
     pub label: &'static str,
-    pub runner: SectionRunner,
+    pub _runner: SectionRunner,
     pub source: &'static str
 }
 
@@ -48,7 +48,7 @@ macro_rules! define_menu {
                         MenuEntry {
                             _item: Self::$variant,
                             label: $label,
-                            runner: $runner,
+                            _runner: $runner,
                             source: $source,
                         }
                     ),+

@@ -57,14 +57,6 @@ impl Source {
         self.scroll_y = self.scroll_y.saturating_add(1);
     }
 
-    pub fn scroll_left(&mut self) {
-        self.scroll_x = self.scroll_x.saturating_sub(1);
-    }
-
-    pub fn scroll_right(&mut self) {
-        self.scroll_x = self.scroll_x.saturating_add(1);
-    }
-
     pub fn set_current_line(&mut self, line: u16) {
         self.current_line = line;
     }
