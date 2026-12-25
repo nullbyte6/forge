@@ -119,7 +119,7 @@ impl App {
                     }
                 }
                 source.render(layout[1], frame.buffer_mut(), border(Panel::Source));
-                output.render(layout[2], frame.buffer_mut(), border(Panel::Output));
+                output.render(layout[2], frame.buffer_mut(), border(Panel::Output), focus == Panel::Output);
 
                 if let Some(prompt) = prompt {
                     prompt.render(area, frame.buffer_mut());
@@ -150,7 +150,7 @@ impl App {
 
         if self.output.is_confirming() {
             match code {
-                KeyCode::Enter => return self.output.confirm(),
+                KeyCode::Enter => return self.confirm_run(),
                 KeyCode::Char('q' | 'Q') => return self.output.discard(),
                 _ => self.output.discard(),
             }
@@ -158,6 +158,10 @@ impl App {
 
         if self.search.is_some() {
             return self.handle_search_key(code);
+        }
+
+        if self.focus == Panel::Output && self.output.is_running() && self.handle_input_key(key) {
+            return;
         }
 
         match (self.focus, code) {
@@ -209,6 +213,30 @@ impl App {
             (Panel::Source, KeyCode::Up) if self.source.is_reading() => self.source.line_up(),
             _ => {}
         }
+    }
+
+    fn confirm_run(&mut self) {
+        self.source.set_reading(false);
+        self.focus = Panel::Output;
+        self.output.confirm();
+    }
+
+    fn handle_input_key(&mut self, key: KeyEvent) -> bool {
+        let control = key.modifiers.contains(KeyModifiers::CONTROL)
+            && !key.modifiers.contains(KeyModifiers::ALT);
+
+        match key.code {
+            KeyCode::Left | KeyCode::Right => return false,
+            KeyCode::Esc => self.output.cancel(),
+            KeyCode::Char('c') if control => self.output.cancel(),
+            KeyCode::Char('d' | 'z') if control => self.output.close_input(),
+            KeyCode::Char(c) if !control => self.output.push(c),
+            KeyCode::Backspace => self.output.pop(),
+            KeyCode::Enter => self.output.submit(),
+            _ => {}
+        }
+
+        true
     }
 
     fn open_search(&mut self, kind: Kind) {

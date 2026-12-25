@@ -3,11 +3,11 @@ use std::{
     fs,
     io::{self, Read, Write},
     path::{Path, PathBuf},
-    process::{Child, Command, ExitStatus, Stdio},
+    process::{Child, ChildStdin, Command, ExitStatus, Stdio},
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
-        mpsc::{self, Receiver, SyncSender},
+        mpsc::{self, Receiver, Sender, SyncSender},
     },
     thread::{self, JoinHandle},
     time::Duration,
@@ -33,11 +33,20 @@ pub enum Event {
 
 pub struct Job {
     pub events: Receiver<Event>,
+    input: Sender<Option<Vec<u8>>>,
     cancel: Arc<AtomicBool>,
     worker: JoinHandle<()>,
 }
 
 impl Job {
+    pub fn send(&self, data: Vec<u8>) {
+        let _ = self.input.send(Some(data));
+    }
+
+    pub fn close_input(&self) {
+        let _ = self.input.send(None);
+    }
+
     pub fn cancel(&self) {
         self.cancel.store(true, Ordering::Relaxed);
     }
@@ -70,12 +79,14 @@ pub fn plan(path: &Path) -> Result<Plan, String> {
 
 pub fn start(plan: Plan) -> Job {
     let (sender, events) = mpsc::sync_channel(64);
+    let (input, typed) = mpsc::channel();
     let cancel = Arc::new(AtomicBool::new(false));
     let flag = Arc::clone(&cancel);
-    let worker = thread::spawn(move || work(plan, &sender, &flag));
+    let worker = thread::spawn(move || work(plan, &sender, &typed, &flag));
 
     Job {
         events,
+        input,
         cancel,
         worker,
     }
@@ -164,7 +175,12 @@ fn module(part: Option<&OsStr>) -> String {
     }
 }
 
-fn work(plan: Plan, sender: &SyncSender<Event>, cancel: &AtomicBool) {
+fn work(
+    plan: Plan,
+    sender: &SyncSender<Event>,
+    typed: &Receiver<Option<Vec<u8>>>,
+    cancel: &AtomicBool,
+) {
     if let Some(temp) = &plan.temp {
         let _ = fs::create_dir_all(temp);
     }
@@ -172,7 +188,7 @@ fn work(plan: Plan, sender: &SyncSender<Event>, cancel: &AtomicBool) {
     let mut message = String::new();
 
     for step in &plan.steps {
-        match execute(step, &plan.dir, sender, cancel) {
+        match execute(step, &plan.dir, sender, typed, cancel) {
             Ok(Some(status)) => {
                 message = format!("\n[{status}]");
 
@@ -204,6 +220,7 @@ fn execute(
     step: &Step,
     dir: &Path,
     sender: &SyncSender<Event>,
+    typed: &Receiver<Option<Vec<u8>>>,
     cancel: &AtomicBool,
 ) -> io::Result<Option<ExitStatus>> {
     if cancel.load(Ordering::Relaxed) {
@@ -223,10 +240,12 @@ fn execute(
 
     let mut child = command.spawn()?;
 
+    let mut stdin = child.stdin.take();
+
     if let Some(input) = &step.input
-        && let Some(mut stdin) = child.stdin.take()
+        && let Some(mut pipe) = stdin.take()
     {
-        stdin.write_all(input.as_bytes())?;
+        pipe.write_all(input.as_bytes())?;
     }
 
     let (finished, readers) = mpsc::channel();
@@ -251,12 +270,27 @@ fn execute(
             break None;
         }
 
+        if step.input.is_none() {
+            feed(&mut stdin, typed);
+        }
+
         thread::sleep(Duration::from_millis(20));
     };
 
     while readers.recv_timeout(Duration::from_millis(500)).is_ok() {}
 
     Ok(status)
+}
+
+fn feed(stdin: &mut Option<ChildStdin>, typed: &Receiver<Option<Vec<u8>>>) {
+    for message in typed.try_iter() {
+        match (message, stdin.as_mut()) {
+            (Some(data), Some(pipe)) => {
+                let _ = pipe.write_all(&data).and_then(|()| pipe.flush());
+            }
+            _ => *stdin = None,
+        }
+    }
 }
 
 fn forward(

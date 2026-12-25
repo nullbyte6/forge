@@ -19,6 +19,7 @@ pub struct Output {
     log: Vec<u8>,
     confirming: Option<Plan>,
     job: Option<Job>,
+    typed: String,
 }
 
 impl Output {
@@ -62,6 +63,7 @@ impl Output {
     pub fn confirm(&mut self) {
         if let Some(plan) = self.confirming.take() {
             self.log.clear();
+            self.typed.clear();
             self.job = Some(runner::start(plan));
         }
     }
@@ -69,6 +71,33 @@ impl Output {
     pub fn discard(&mut self) {
         if self.confirming.take().is_some() {
             self.log = b"Not run.".to_vec();
+        }
+    }
+
+    pub fn is_running(&self) -> bool {
+        self.job.is_some()
+    }
+
+    pub fn push(&mut self, c: char) {
+        self.typed.push(c);
+    }
+
+    pub fn pop(&mut self) {
+        self.typed.pop();
+    }
+
+    pub fn submit(&mut self) {
+        if let Some(job) = &self.job {
+            let line = std::mem::take(&mut self.typed) + "\n";
+
+            self.log.extend_from_slice(line.as_bytes());
+            job.send(line.into_bytes());
+        }
+    }
+
+    pub fn close_input(&self) {
+        if let Some(job) = &self.job {
+            job.close_input();
         }
     }
 
@@ -100,8 +129,12 @@ impl Output {
         }
     }
 
-    pub fn render(&self, area: Rect, buf: &mut Buffer, border: Style) {
-        let state = if self.job.is_some() {
+    pub fn render(&self, area: Rect, buf: &mut Buffer, border: Style, focused: bool) {
+        let typing = focused && self.job.is_some();
+
+        let state = if typing {
+            "[type + Enter, Esc to cancel] "
+        } else if self.job.is_some() {
             "[running, x to cancel] "
         } else if self.confirming.is_some() {
             "[confirm] "
@@ -122,7 +155,14 @@ impl Output {
 
         let inner = block.inner(area);
         let width = usize::from(inner.width.max(1));
-        let log = String::from_utf8_lossy(&self.log).replace('\t', "    ");
+        let mut log = String::from_utf8_lossy(&self.log).into_owned();
+
+        if typing {
+            log.push_str(&self.typed);
+            log.push('_');
+        }
+
+        let log = log.replace('\t', "    ");
         let mut lines: Vec<Line> = Vec::new();
 
         for line in log.lines() {
