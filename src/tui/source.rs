@@ -72,7 +72,7 @@ impl Source {
             .unwrap_or_else(|| syntax_set.find_syntax_plain_text());
 
         let theme_set = theme::extra();
-        let theme = theme_set.get(theme::EmbeddedThemeName::Github);
+        let theme = theme_set.get(theme::EmbeddedThemeName::Dracula);
 
         let mut highlighter = HighlightLines::new(syntax, theme);
         let mut highlighted_lines = Vec::new();
