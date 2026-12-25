@@ -36,6 +36,7 @@
 - `07354e2` Add C++ and Java runners
 - `4c567c6` Fix Forge running itself and raw control codes in the output panel
 - `4a8bab3` Fix typed input being consumed by the compiler
+- `5de19a0` Add keybind list popup with K
 
 ## 26.12 - 2026-12-24
 
