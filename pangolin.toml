@@ -6,3 +6,4 @@ read = ['C:\Users\diego\.rustup\toolchains\stable-x86_64-pc-windows-msvc']
 PATH = 'C:\Users\diego\.rustup\toolchains\stable-x86_64-pc-windows-msvc\bin;D:\VisualStudio\VC\Tools\MSVC\14.52.37025\bin\Hostx64\x64;%PATH%'
 LIB = 'D:\VisualStudio\VC\Tools\MSVC\14.52.37025\lib\x64;D:\Windows Kits\10\Lib\10.0.26100.0\ucrt\x64;D:\Windows Kits\10\Lib\10.0.26100.0\um\x64'
 INCLUDE = 'D:\VisualStudio\VC\Tools\MSVC\14.52.37025\include;D:\Windows Kits\10\Include\10.0.26100.0\ucrt;D:\Windows Kits\10\Include\10.0.26100.0\shared;D:\Windows Kits\10\Include\10.0.26100.0\um'
+CARGO_TARGET_DIR = 'target\pangolin'
